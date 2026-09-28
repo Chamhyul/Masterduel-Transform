@@ -51,7 +51,11 @@ typedef unsigned short PixelType;
 
     #define MAJOR_VERSION   0
     #define MINOR_VERSION   1
+    #ifdef AE_OS_MAC
+    #define BUG_VERSION     4
+    #else
     #define BUG_VERSION     3
+    #endif
     #define STAGE_VERSION   PF_Stage_DEVELOP
     #define BUILD_VERSION   1
 

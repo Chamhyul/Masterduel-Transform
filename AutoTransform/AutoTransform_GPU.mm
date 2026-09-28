@@ -816,7 +816,18 @@ public:
             csSDK_int32 destRowBytes = 0;
             mPPixSuite->GetRowBytes(*outFrame, &destRowBytes);
 
+            if (width <= 0 || height <= 0 || destRowBytes <= 0 ||
+                (pixelFormat != PrPixelFormat_GPU_BGRA_4444_32f &&
+                 pixelFormat != PrPixelFormat_GPU_BGRA_4444_16f))
+            {
+                return suiteError_InvalidParms;
+            }
+
             int bytesPerPixel = GetGPUBytesPerPixel(pixelFormat);
+            if (destRowBytes % bytesPerPixel != 0 || destRowBytes / bytesPerPixel < width)
+            {
+                return suiteError_InvalidParms;
+            }
             int destPitch = destRowBytes / bytesPerPixel;
             int is16f = (pixelFormat != PrPixelFormat_GPU_BGRA_4444_32f) ? 1 : 0;
 
@@ -1191,14 +1202,28 @@ public:
             id<MTLDevice> device = (id<MTLDevice>)mDeviceInfo.outDeviceHandle;
             id<MTLCommandQueue> queue = (id<MTLCommandQueue>)mDeviceInfo.outCommandQueueHandle;
             id<MTLCommandBuffer> commandBuffer = [queue commandBuffer];
+            id<MTLComputePipelineState> pipeline = sMetalPipelineCache[mDeviceIndex];
+            if (!device || !commandBuffer || !pipeline)
+            {
+                return suiteError_Fail;
+            }
 
             id<MTLBuffer> ioBuffer = (id<MTLBuffer>)destFrameData;
 
             // In-place 원본 영상 복사 (Blit)
             NSUInteger bufferSize = (NSUInteger)destRowBytes * height;
             id<MTLBuffer> tempBuffer = [device newBufferWithLength:bufferSize options:MTLResourceStorageModePrivate];
+            if (!tempBuffer)
+            {
+                return suiteError_Fail;
+            }
 
             id<MTLBlitCommandEncoder> blitEncoder = [commandBuffer blitCommandEncoder];
+            if (!blitEncoder)
+            {
+                [tempBuffer release];
+                return suiteError_Fail;
+            }
             [blitEncoder copyFromBuffer:ioBuffer
                            sourceOffset:0
                                toBuffer:tempBuffer
@@ -1216,7 +1241,11 @@ public:
                                                              options:MTLResourceStorageModeManaged] autorelease];
 
             id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
-            id<MTLComputePipelineState> pipeline = sMetalPipelineCache[mDeviceIndex];
+            if (!parameterBuffer || !sampleBuffer || !computeEncoder)
+            {
+                [tempBuffer release];
+                return suiteError_Fail;
+            }
             [computeEncoder setComputePipelineState:pipeline];
 
             // Buffer 0: 복사된 원본 영상
@@ -1228,7 +1257,18 @@ public:
             [computeEncoder setBuffer:parameterBuffer offset:0 atIndex:2];
             [computeEncoder setBuffer:sampleBuffer offset:0 atIndex:3];
 
-            MTLSize threadsPerGroup = {[pipeline threadExecutionWidth], 16, 1};
+            // Intel Metal devices can expose a smaller per-group limit than Apple GPUs.
+            NSUInteger threadWidth = [pipeline threadExecutionWidth];
+            NSUInteger maxThreads = [pipeline maxTotalThreadsPerThreadgroup];
+            if (threadWidth == 0 || maxThreads < threadWidth)
+            {
+                [computeEncoder endEncoding];
+                [tempBuffer release];
+                return suiteError_Fail;
+            }
+            NSUInteger threadHeight = maxThreads / threadWidth;
+            if (threadHeight > 16) threadHeight = 16;
+            MTLSize threadsPerGroup = {threadWidth, threadHeight, 1};
             MTLSize numThreadgroups = {
                 DivideRoundUp(width, threadsPerGroup.width),
                 DivideRoundUp(height, threadsPerGroup.height),

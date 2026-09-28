@@ -19,7 +19,7 @@ if [ -d "$PROJ_DIR/../local_sdk/Premiere Pro 26.0 C++ SDK/Examples" ]; then
 else
     PREM_SDK_DIR="$PROJ_DIR/../Premiere Pro 26.0 C++ SDK/Examples"
 fi
-BUILD_DIR="$PROJ_DIR/build"
+BUILD_DIR="${BUILD_DIR:-$PROJ_DIR/build}"
 PLUGIN_DIR="$BUILD_DIR/AutoTransform.plugin"
 CONTENTS_DIR="$PLUGIN_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -29,7 +29,7 @@ METALLIB_DIR="$RESOURCES_DIR/MetalLib"
 # SDK path for macOS
 SYSROOT="$(xcrun --show-sdk-path)"
 
-echo "=== AutoTransform Build Script (Metal Enabled) ==="
+echo "=== AutoTransform Universal macOS Build (Metal Enabled) ==="
 echo "Project:      $PROJ_DIR"
 echo "AE SDK:       $AE_SDK_DIR"
 echo "Premiere SDK: $PREM_SDK_DIR"
@@ -65,11 +65,10 @@ else
     echo "  Plugin will use built-in embedded Metal runtime compilation (newLibraryWithSource)."
 fi
 
-# --- Step 2: Compile C++ and Objective-C++ sources ---
+# --- Step 2: Compile C++ and Objective-C++ sources for both Mac architectures ---
 echo "[2/5] Compiling C++ and Objective-C++ sources..."
 
 BASE_FLAGS=(
-    -arch arm64
     -std=c++17
     -ObjC++
     -mmacosx-version-min=11.0
@@ -103,36 +102,46 @@ GPU_FLAGS=(
     "-I$PROJ_DIR"
 )
 
-clang++ "${AE_FLAGS[@]}"  -c "$PROJ_DIR/AutoTransform.cpp"             -o "$OBJ_DIR/AutoTransform.o"
-clang++ "${AE_FLAGS[@]}"  -c "$PROJ_DIR/AutoTransform_Update.cpp"      -o "$OBJ_DIR/AutoTransform_Update.o"
-clang++ "${AE_FLAGS[@]}"  -c "$PROJ_DIR/AutoTransform_Update_Mac.mm"   -o "$OBJ_DIR/AutoTransform_Update_Mac.o"
-clang++ "${AE_FLAGS[@]}"  -c "$PROJ_DIR/AutoTransform_Strings.cpp"     -o "$OBJ_DIR/AutoTransform_Strings.o"
-clang++ "${AE_FLAGS[@]}"  -c "$AE_SDK_DIR/Util/AEGP_SuiteHandler.cpp" -o "$OBJ_DIR/AEGP_SuiteHandler.o"
-clang++ "${AE_FLAGS[@]}"  -c "$AE_SDK_DIR/Util/MissingSuiteError.cpp" -o "$OBJ_DIR/MissingSuiteError.o"
-clang++ "${AE_FLAGS[@]}"  -c "$AE_SDK_DIR/Util/AEFX_SuiteHelper.c"     -o "$OBJ_DIR/AEFX_SuiteHelper.o"
-clang++ "${GPU_FLAGS[@]}" -c "$PROJ_DIR/AutoTransform_GPU.mm"          -o "$OBJ_DIR/AutoTransform_GPU.o"
+ARCHS=(arm64 x86_64)
+for arch in "${ARCHS[@]}"; do
+    arch_obj_dir="$OBJ_DIR/$arch"
+    mkdir -p "$arch_obj_dir"
+    clang++ -arch "$arch" "${AE_FLAGS[@]}"  -c "$PROJ_DIR/AutoTransform.cpp"             -o "$arch_obj_dir/AutoTransform.o"
+    clang++ -arch "$arch" "${AE_FLAGS[@]}"  -c "$PROJ_DIR/AutoTransform_Update.cpp"      -o "$arch_obj_dir/AutoTransform_Update.o"
+    clang++ -arch "$arch" "${AE_FLAGS[@]}"  -c "$PROJ_DIR/AutoTransform_Update_Mac.mm"   -o "$arch_obj_dir/AutoTransform_Update_Mac.o"
+    clang++ -arch "$arch" "${AE_FLAGS[@]}"  -c "$PROJ_DIR/AutoTransform_Strings.cpp"     -o "$arch_obj_dir/AutoTransform_Strings.o"
+    clang++ -arch "$arch" "${AE_FLAGS[@]}"  -c "$AE_SDK_DIR/Util/AEGP_SuiteHandler.cpp" -o "$arch_obj_dir/AEGP_SuiteHandler.o"
+    clang++ -arch "$arch" "${AE_FLAGS[@]}"  -c "$AE_SDK_DIR/Util/MissingSuiteError.cpp" -o "$arch_obj_dir/MissingSuiteError.o"
+    clang++ -arch "$arch" "${AE_FLAGS[@]}"  -c "$AE_SDK_DIR/Util/AEFX_SuiteHelper.c"     -o "$arch_obj_dir/AEFX_SuiteHelper.o"
+    clang++ -arch "$arch" "${GPU_FLAGS[@]}" -c "$PROJ_DIR/AutoTransform_GPU.mm"          -o "$arch_obj_dir/AutoTransform_GPU.o"
+done
 
 echo "  Compiled sources successfully."
 
 # --- Step 3: Link into dynamic library ---
 echo "[3/5] Linking..."
 
-clang++ \
-    -arch arm64 \
-    -bundle \
-    -mmacosx-version-min=11.0 \
-    -isysroot "$SYSROOT" \
-    -framework Cocoa \
-    -framework Metal \
-    -o "$MACOS_DIR/AutoTransform" \
-    "$OBJ_DIR/AutoTransform.o" \
-    "$OBJ_DIR/AutoTransform_Update.o" \
-    "$OBJ_DIR/AutoTransform_Update_Mac.o" \
-    "$OBJ_DIR/AutoTransform_Strings.o" \
-    "$OBJ_DIR/AutoTransform_GPU.o" \
-    "$OBJ_DIR/AEGP_SuiteHandler.o" \
-    "$OBJ_DIR/MissingSuiteError.o" \
-    "$OBJ_DIR/AEFX_SuiteHelper.o"
+for arch in "${ARCHS[@]}"; do
+    arch_obj_dir="$OBJ_DIR/$arch"
+    clang++ \
+        -arch "$arch" \
+        -bundle \
+        -mmacosx-version-min=11.0 \
+        -isysroot "$SYSROOT" \
+        -framework Cocoa \
+        -framework Metal \
+        -o "$arch_obj_dir/AutoTransform" \
+        "$arch_obj_dir/AutoTransform.o" \
+        "$arch_obj_dir/AutoTransform_Update.o" \
+        "$arch_obj_dir/AutoTransform_Update_Mac.o" \
+        "$arch_obj_dir/AutoTransform_Strings.o" \
+        "$arch_obj_dir/AutoTransform_GPU.o" \
+        "$arch_obj_dir/AEGP_SuiteHandler.o" \
+        "$arch_obj_dir/MissingSuiteError.o" \
+        "$arch_obj_dir/AEFX_SuiteHelper.o"
+done
+lipo -create "$OBJ_DIR/arm64/AutoTransform" "$OBJ_DIR/x86_64/AutoTransform" \
+    -output "$MACOS_DIR/AutoTransform"
 
 echo "  Linked: $MACOS_DIR/AutoTransform"
 

@@ -5,11 +5,11 @@
 set -e
 
 PROJ_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD_DIR="$PROJ_DIR/build"
+BUILD_DIR="${BUILD_DIR:-$PROJ_DIR/build}"
 PLUGIN_BUNDLE="$BUILD_DIR/AutoTransform.plugin"
 ROOT_DIR="$(cd "$PROJ_DIR/.." && pwd)"
-VERSION="0.1.3"
-OUTPUT_PKG="${OUTPUT_PKG:-$ROOT_DIR/macOS_MD_Transform.v${VERSION}.pkg}"
+VERSION="0.1.4"
+OUTPUT_PKG="${OUTPUT_PKG:-$ROOT_DIR/macOS_MD_Transform.v${VERSION}-beta.1.pkg}"
 VERSION_CHECKED="<true/>"
 if [ "${FORCE_REINSTALL:-0}" = "1" ]; then
     VERSION_CHECKED="<false/>"
@@ -21,6 +21,12 @@ echo "Output: $OUTPUT_PKG"
 
 if [ ! -d "$PLUGIN_BUNDLE" ]; then
     echo "Error: $PLUGIN_BUNDLE does not exist. Run build.sh first."
+    exit 1
+fi
+
+if ! lipo "$PLUGIN_BUNDLE/Contents/MacOS/AutoTransform" -verify_arch arm64 ||
+   ! lipo "$PLUGIN_BUNDLE/Contents/MacOS/AutoTransform" -verify_arch x86_64; then
+    echo "Error: package requires a universal arm64/x86_64 plugin. Run build.sh first."
     exit 1
 fi
 
@@ -72,10 +78,10 @@ pkgbuild \
 cat << EOF > "$WORKDIR/distribution.xml"
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="1">
-    <title>MasterDuel Transform v${VERSION} (macOS 전용)</title>
+    <title>MasterDuel Transform v${VERSION} 시험판 (macOS 전용)</title>
     <welcome file="welcome.html" mime-type="text/html"/>
     <license file="license.txt" mime-type="text/plain"/>
-    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <options customize="never" require-scripts="false"/>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <choices-outline>
         <line choice="default">

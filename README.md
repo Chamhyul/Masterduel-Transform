@@ -15,7 +15,9 @@ Adobe Premiere Pro용 트랜스폼 플러그인입니다.
   * **Adobe Premiere Pro**: Mercury Playback Engine 기반 GPU 가속 지원 (Windows: NVIDIA CUDA, DirectX 12, OpenCL / macOS: Metal, 일반 비디오 클립 및 조정 레이어 지원)
 * **지원 운영체제**: 
   * **Windows**: 지원 (Windows 10/11 64-bit, NVIDIA CUDA, DirectX 12, OpenCL 가속 지원으로 NVIDIA, AMD Radeon, Intel GPU 전 기종 완벽 호환)
-  * **macOS**: 지원 (macOS 11.0 이상, Apple Silicon)
+  * **macOS**: Apple Silicon 지원. Intel Mac용 범용 플러그인 빌드를 추가했으며, Intel Mac의 Premiere Pro 실사용 검증은 아직 필요합니다. 사용하는 Premiere Pro 버전의 macOS·CPU·GPU 요구 사양을 확인하십시오.
+
+macOS 개발 빌드는 `bash AutoTransform/Mac/build.sh`로 생성하며, `arm64`와 `x86_64`가 포함된 `AutoTransform.plugin`을 출력합니다. `bash AutoTransform/Mac/package.sh`는 두 아키텍처가 모두 포함된 빌드만 패키징합니다. Intel Mac 검증 시 Metal GPU 가속 및 소프트웨어 렌더 모드에서 일반 클립·조정 레이어·분할 지점·시작/끝 전환·모션 블러·16f/32f 프레임을 확인해야 합니다.
 
 
 ## 사용 방법

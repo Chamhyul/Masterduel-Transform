@@ -38,7 +38,7 @@ Move Mode
 - SDK는 Git에 포함하지 않고 `local_sdk/`에 둡니다.
 - macOS: `AdobeAfterEffectsSDK_26.5_MacOS/Examples`, `Premiere Pro 26.0 C++ SDK/Examples`.
 - Windows: `AfterEffectsSDK_26.5_win/Examples`, `Premiere Pro 26.0 C++ SDK/Examples`.
-- 현재 macOS 배포 대상은 **Apple Silicon (arm64), macOS 11.0 이상**입니다. Intel Mac은 지원 대상이 아닙니다.
+- 기존 macOS 배포본은 **Apple Silicon (arm64)** 전용입니다. Intel Mac용 `x86_64` 코드와 범용 패키지 빌드가 추가되었으며, Intel Mac Premiere 호스트 검증 전까지 정식 지원으로 표시하지 않습니다. Premiere 버전별 macOS/하드웨어 요구 사양은 별도로 확인합니다.
 
 ---
 
@@ -332,3 +332,8 @@ WelcomeLabel2=Adobe Premiere Pro용 키프레임 없는 자동 트랜스폼 플�
 - 사용자 실사용 확인: 시작 전환은 전환 시작에서 효과 시작, 끝 전환은 기존 진행을 유지.
 - V3에서 효과 소속 판정과 시작 전환 역탐색을 보존하고 진단 로그/트리 전수 탐색 코드를 제거. 버전/패키지 메타데이터를 0.1.3으로 동기화.
 - Windows 소스의 타이밍 수정 및 Windows용 설치 파일 빌드는 별도 Windows 환경에서 검증 필요. macOS에서는 MSVC/CUDA/Windows Adobe SDK 기반 `.aex`와 Inno Setup `.exe`를 생성할 수 없음.
+
+### [2026-09-27] Intel Mac용 범용 빌드 및 Metal 렌더 준비
+- 사용자 요청에 따라 PiPL에 `CodeMacIntel64`를 추가하고 macOS 빌드에서 arm64/x86_64 바이너리를 각각 링크한 뒤 `lipo`로 결합. 설치 패키지는 양쪽 아키텍처를 요구하며 Intel 설치 제한을 제거.
+- Metal 렌더 스레드 그룹 높이를 장치별 `maxTotalThreadsPerThreadgroup`에 맞추고, 픽셀 형식·행 간격과 필수 GPU 리소스의 실패를 확인. 기존 InPoint, 효과 소속, 전환 시간 계산 및 파라미터 Disk ID는 변경하지 않음.
+- 제공된 macOS SDK로 두 아키텍처 컴파일·링크, PiPL의 `ma64`/`mi64`, arm64 및 Rosetta x86_64 CPU 픽셀 테스트와 임시 패키지의 범용 바이너리 포함을 확인. 현재 개발 환경에는 Metal 오프라인 컴파일러와 Intel Mac Premiere 호스트가 없어 실제 Intel Metal/CPU 렌더 검증은 남아 있음. 배포 버전 갱신 및 정식 지원 표기는 호스트 검증 후 수행.
