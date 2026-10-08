@@ -47,12 +47,14 @@
 </style>
 </head>
 <body>
-    <h2>MasterDuel Transform v0.1.4 시험판</h2>
+    <h2>MasterDuel Transform v0.1.4</h2>
     <div class="subtitle">macOS 전용 (Apple Silicon / Intel Mac)</div>
 
     <p>Adobe Premiere Pro용 키프레임 없는 자동 트랜스폼 및 Metal GPU 가속 플러그인 설치 프로그램입니다.</p>
     <p>설치를 진행하시면 Adobe 공용 플러그인 디렉터리(<code>MediaCore</code>)에 자동으로 설치됩니다.</p>
-    <p>Intel Mac용 범용 빌드를 시험하는 버전입니다. 실제 Intel Mac의 Premiere Pro 렌더 검증은 아직 진행 중입니다.</p>
+    <p><strong>Fast Code (Mode, Preset)</strong>의 X는 모드(0: 기본, 1: 좌측, 2: 우측), Y는 프리셋 번호(1~35)입니다. 입력값은 반올림해 처리합니다. Mode Offset은 Transform 그룹 맨 아래에 표시됩니다. Y는 적용 후 0으로 돌아가며 같은 번호를 다시 입력할 수 있습니다. X만 변경하면 Start는 유지됩니다.</p>
+    <p><strong>Duration Scale</strong>에서 x0.5, x0.75, x1.0, x1.5, x2.0 중 하나를 선택할 수 있습니다. Duration 입력값은 유지하고, 해당 효과의 적용 프레임만 배율을 곱한 뒤 반올림합니다.</p>
+    <p>Apple Silicon과 Intel Mac 코드를 포함한 범용 빌드입니다. 실제 Intel Mac의 Premiere Pro 렌더 검증은 아직 완료되지 않았습니다.</p>
 
     <hr>
 

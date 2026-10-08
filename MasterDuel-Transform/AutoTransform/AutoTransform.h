@@ -9,6 +9,9 @@
 
 #pragma once
 
+#include "AutoTransform_PresetState.h"
+#include "AutoTransform_Timing.h"
+
 #ifndef AUTOTRANSFORM_H
     #define AUTOTRANSFORM_H
 
@@ -53,11 +56,15 @@ typedef unsigned short PixelType;
     #define MINOR_VERSION   1
     #ifdef AE_OS_MAC
     #define BUG_VERSION     4
+    #define BUILD_VERSION   1
+    #define AT_VERSION_SUFFIX ""
+    #define STAGE_VERSION   PF_Stage_RELEASE
     #else
     #define BUG_VERSION     3
-    #endif
-    #define STAGE_VERSION   PF_Stage_DEVELOP
     #define BUILD_VERSION   1
+    #define AT_VERSION_SUFFIX ""
+    #define STAGE_VERSION   PF_Stage_DEVELOP
+    #endif
 
 /* ================================================================
  *  Parameter array indices (registration order = UI display order)
@@ -75,39 +82,45 @@ enum
     AT_END_POSITION,          // End Position
     AT_START_SCALE,           // Start Scale
     AT_END_SCALE,             // End Scale
+    AT_MODIFIER_OFFSET_MULT,  // Mode Offset (기본값 3.0), Transform 마지막
     AT_GROUP_TRANSFORM_END,   // Transform 그룹 끝
 
     // --- 2. Timing & Easing Group ---
-    AT_GROUP_TIMING_START,  // 7
-    AT_DURATION,            // 8
-    AT_EASING_PRESET,       // 9
-    AT_EASE_IN,             // 10
-    AT_EASE_OUT,            // 11
-    AT_GROUP_TIMING_END,    // 12
+    AT_GROUP_TIMING_START,  // 9
+    AT_DURATION,            // 10
+    AT_EASING_PRESET,       // 11
+    AT_EASE_IN,             // 12
+    AT_EASE_OUT,            // 13
+    AT_GROUP_TIMING_END,    // 14
 
     // --- 3. Motion Blur Group ---
-    AT_GROUP_BLUR_START,    // 13
-    AT_SHUTTER_ANGLE,       // 14
-    AT_SAMPLES,             // 15
-    AT_GROUP_BLUR_END,      // 16
+    AT_GROUP_BLUR_START,    // 15
+    AT_SHUTTER_ANGLE,       // 16
+    AT_SAMPLES,             // 17
+    AT_GROUP_BLUR_END,      // 18
 
     // --- 4. Preset Settings Group (Buttons 바로 위, 기본 접힘) ---
-    AT_GROUP_PRESET_SETTINGS_START, // 17 "Preset Settings" 그룹 시작
-    AT_EDITOR_PRESET,         // 18 편집할 프리셋 번호 선택
-    AT_EDITOR_POS,            // 19 편집 Position
-    AT_EDITOR_SCALE,          // 20 편집 Scale
-    AT_MODIFIER_OFFSET_MULT,  // 21 <> 오프셋 배율 (기본값 3.0)
-    AT_GROUP_PRESET_SETTINGS_END,   // 22 Preset Settings 그룹 끝
+    AT_GROUP_PRESET_SETTINGS_START, // 19 "Preset Settings" 그룹 시작
+    AT_EDITOR_PRESET,         // 20 편집할 프리셋 번호 선택
+    AT_EDITOR_POS,            // 21 편집 Position
+    AT_EDITOR_SCALE,          // 22 편집 Scale
+    AT_GROUP_PRESET_SETTINGS_END,   // 23 Preset Settings 그룹 끝
 
     // --- 5. Bottom Controls ---
-    AT_GRID_UI,             // 23 Custom Buttons UI
-    AT_PRESET_CODE,         // 24 Preset Code (0 < 100 > 200)
-    AT_MOVE_MODE,           // 25 Move Mode 체크박스
+    AT_GRID_UI,             // 24 Custom Buttons UI
+    AT_PRESET_CODE,         // 25 hidden legacy Preset Code
+    AT_MOVE_MODE,           // 26 Move Mode 체크박스
 
-    AT_START_MASK_MODE,     // 26 hidden GPU mask state
-    AT_END_MASK_MODE,       // 27 hidden GPU mask state
+    AT_START_MASK_MODE,     // 27 hidden GPU mask state
+    AT_END_MASK_MODE,       // 28 hidden GPU mask state
 
-    AT_NUM_PARAMS           // 28
+    AT_PRESET_INPUT,        // 29 UI-only point: X=mode, Y=preset command
+
+    AT_MOVE_MODE_UI,        // 30 UI-only checkbox, shown below the point
+
+    AT_DURATION_SCALE,      // 31 hidden, per-effect duration multiplier
+
+    AT_NUM_PARAMS           // 32
 };
 
 /* ================================================================
@@ -156,7 +169,10 @@ enum
     MODIFIER_OFFSET_MULT_DISK_ID        = 31,
     UPDATE_BANNER_DISK_ID              = 32,
     START_MASK_MODE_DISK_ID            = 33,
-    END_MASK_MODE_DISK_ID              = 34
+    END_MASK_MODE_DISK_ID              = 34,
+    PRESET_INPUT_DISK_ID               = 35,
+    MOVE_MODE_UI_DISK_ID               = 36,
+    DURATION_SCALE_DISK_ID             = 37
 };
 
 /* ================================================================
@@ -271,7 +287,8 @@ struct PresetDataBlock
 #define GRID_ARB_MAGIC              0x41545052  // 'ATPR'
 #define GRID_ARB_VERSION            1
 #define UI_GRID_WIDTH               240
-#define UI_GRID_HEIGHT              175
+#define UI_GRID_HEIGHT              205
+#define UI_DURATION_ROW_HEIGHT      30
 
 /* Grid UI Arbitrary 데이터 (35개 프리셋 테이블 직렬화) */
 struct GridUIPresetData
@@ -279,21 +296,6 @@ struct GridUIPresetData
     A_long          magic;       // GRID_ARB_MAGIC
     A_long          version;     // GRID_ARB_VERSION
     PresetDataBlock presetData;  // 35개 프리셋 (x, y, scale)
-};
-
-/* 프리셋 수평 오프셋 모디파이어 (X1: Left <, X2: Right >) */
-enum class PresetModifier
-{
-    None = 0,
-    X1   = 1, // Left (<)  : -(scale * 2.5)
-    X2   = 2  // Right (>) : +(scale * 2.5)
-};
-
-/* 프리셋 역추적 매칭 결과 */
-struct MatchResult
-{
-    int            presetId; // 1~35 (0: Custom / 불일치)
-    PresetModifier modifier; // None, X1, X2
 };
 
 /* Grid Slot 타입 */
@@ -335,17 +337,8 @@ struct UIStateInfo
     bool           isTransformEqual;
 };
 
-/* 프리셋 역추적 매칭 헬퍼 (픽셀 좌표 기반, CPU/GPU 공용) */
+/* 기본 프리셋 데이터 */
 void GetDefaultPresets(PresetDataBlock* data);
-
-MatchResult FindMatchingPresetExtPixel(
-    const PresetDataBlock* data,
-    double                 curX,
-    double                 curY,
-    double                 scaleVal,
-    A_long                 clipWidth,
-    A_long                 clipHeight,
-    double                 offsetMult = 3.0);
 
 extern "C"
 {

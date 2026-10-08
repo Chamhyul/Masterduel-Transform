@@ -14,6 +14,7 @@
     End Position           기본 50%
     Start Scale            100%
     End Scale              100%
+    Mode Offset            3.0
 ▾ Timing & Easing
     Duration (frames)      10
     Easing Preset          Linear | Ease In | Ease Out | Ease In & Out | Custom
@@ -26,16 +27,16 @@
     Editor Preset
     Editor Position
     Editor Scale
-    Modifier Offset Mult
 Buttons
-Preset Code
+    Duration Scale [x0.5] [x0.75] [x1.0] [x1.5] [x2.0]  ← 그리드 상단
+Fast Code (Mode, Preset)
 Move Mode
 ```
 
 ### 플랫폼별 SDK 환경
 
 - MacBook 개발 환경에는 **macOS용 Adobe SDK**가 있고, Windows 개발 환경에는 **Windows용 Adobe SDK**가 있습니다. 현재 운영체제용 SDK로 빌드하며, 다른 플랫폼 SDK가 없다는 이유로 환경이 불완전하다고 판단하지 마십시오.
-- SDK는 Git에 포함하지 않고 `local_sdk/`에 둡니다.
+- SDK는 Git에 포함하지 않고 작업공간 루트의 `../local_sdk/`에 둡니다. 이 문서의 빌드·테스트 명령은 `MasterDuel-Transform/`에서 실행합니다.
 - macOS: `AdobeAfterEffectsSDK_26.5_MacOS/Examples`, `Premiere Pro 26.0 C++ SDK/Examples`.
 - Windows: `AfterEffectsSDK_26.5_win/Examples`, `Premiere Pro 26.0 C++ SDK/Examples`.
 - 기존 macOS 배포본은 **Apple Silicon (arm64)** 전용입니다. Intel Mac용 `x86_64` 코드와 범용 패키지 빌드가 추가되었으며, Intel Mac Premiere 호스트 검증 전까지 정식 지원으로 표시하지 않습니다. Premiere 버전별 macOS/하드웨어 요구 사양은 별도로 확인합니다.
@@ -61,9 +62,14 @@ Move Mode
 - `SAMPLES_DISK_ID = 13`
 - `GROUP_BLUR_END_DISK_ID = 14`
 
-추가된 숨김 렌더링 상태 파라미터는 기존 파라미터 뒤에만 붙입니다. `START_MASK_MODE_DISK_ID = 33`, `END_MASK_MODE_DISK_ID = 34`이며 값 `0/1/2`는 각각 전체/X1(`<`)/X2(`>`), `3`은 구버전 프로젝트에서 아직 동기화되지 않은 상태입니다. 기존 Disk ID와 UI 파라미터 인덱스를 재배열하지 마십시오.
+추가된 파라미터는 기존 파라미터 뒤에만 붙입니다. `START_MASK_MODE_DISK_ID = 33`, `END_MASK_MODE_DISK_ID = 34`이며 값 `0/1/2`는 각각 전체/X1(`<`)/X2(`>`), `3`은 구버전 프로젝트에서 아직 동기화되지 않은 상태입니다. 기존 Disk ID는 재배열하지 마십시오. 내부 인덱스도 원칙적으로 유지하되, 2026-10-02 사용자가 명시적으로 요청한 Mode Offset의 Transform 그룹 이동은 예외입니다. 이 이동은 해당 중간 구간의 enum/등록 순서를 함께 변경하며, 기존 Disk ID와 Bottom Controls 인덱스 24~30은 유지합니다. `PRESET_INPUT_DISK_ID = 35`는 끝에 추가된 UI 전용 Point입니다. 기존 숫자형 Preset Code(Disk ID 28)는 숨김으로 유지하며 타입을 바꾸지 않습니다. 기존 Move Mode(Disk ID 18)는 숨김 저장값으로 유지하고, 끝에 추가된 UI 전용 체크박스(Disk ID 36)와 연결하여 Move Mode를 최하단에 표시합니다.
 
 ---
+
+### Duration Scale 저장 및 UI 규칙
+- `AT_DURATION_SCALE`은 기존 파라미터 뒤에 추가한 숨김 정수값이며 Disk ID는 `37`입니다. 값 `0/1/2/3/4`는 각각 `x1.0/x0.5/x2.0/x0.75/x1.5`입니다. 기존 저장값의 의미는 유지합니다. 구버전 누락값과 유효하지 않은 선택값은 `x1.0`으로 해석합니다.
+- 그리드 커스텀 UI 상단에 `Duration Scale [x0.5] [x0.75] [x1.0] [x1.5] [x2.0]`를 그립니다. 배타 선택이며 다시 클릭해도 해제하지 않습니다. 배율 버튼을 그리드의 3~7열에 맞추고, 그리드와 10px 간격을 둡니다. 공간 확보를 위해 적용 프레임 숫자 표시는 제거합니다.
+- 기준 Duration을 변경하지 않고 효과 인스턴스의 배율만 저장합니다. UI/CPU/Metal/Windows GPU는 `ATTiming::EffectiveFrames`로 같은 반올림·최소 1프레임 계산을 사용합니다. 기존 클립 시작점·전환 탐색 로직은 유지합니다.
 
 ## 3. 핵심 동작 및 상호작용 규칙 (검증 완료된 필수 사항)
 
@@ -171,6 +177,53 @@ AcquireNodeForTime(inSequenceTime)
 
 모든 에이전트는 타이밍 로직 및 파이프라인 수정 시 아래 로그에 작업 내역, 결과, 교훈을 반드시 기록해야 합니다.
 
+### [2026-10-02] beta.5 Fast Code 반올림 및 UI 배치 변경
+- 사용자 명시 승인에 따라 X/Y를 반올림한 뒤 X 0~2, Y 0~35 범위를 검사. 유효한 명령 실행 뒤 X는 정수 모드, Y는 0으로 정규화하며, 동일 모드의 대기 입력도 소수 표시를 정리. 범위 밖 입력은 실행하지 않음.
+- 입력란 표시는 `Fast Code (Mode, Preset)`. `Modifier Offset Multiplier`를 `Mode Offset`으로 바꾸고 Transform 그룹 마지막으로 이동. 등록 순서와 enum을 함께 변경했으며 Disk ID 31과 나머지 기존 Disk ID는 보존. Bottom Controls 인덱스 24~30 및 Move Mode 최하단 유지. GPU는 공통 enum을 사용.
+- 소수 반올림 경계, X=2 실측값 재생, 반복 Y 입력, 모드 변경, UI 등록명/순서/Disk ID 및 기존 CPU 렌더 회귀 테스트 통과. AddressSanitizer/UBSan 통과. 실제 Premiere에서 UI 배치 및 기존 프로젝트 불러오기는 재시험 필요.
+- arm64/x86_64 범용 빌드 후 ad-hoc 서명하여 `macOS_MD_Transform.v0.1.4-beta.5.pkg` 생성. 패키지 버전·표시명·서명·원본/페이로드 해시 및 재설치 설정 검증 완료.
+- macOS beta.5 버전/번들/PiPL/설치 안내 동기화. 진단 로그는 `/tmp/MDTransform-PresetInput-beta5.log`. 설치·커밋·푸시는 수행하지 않음.
+
+### [2026-10-02] beta.4 실제 로그 기반 X=2 입력 거부 수정
+- beta.3 실측 로그에서 Y 수정 시 X=1의 raw 값은 65280(0.99609375), X=2는 130560(1.9921875)로 전달됨. X=2는 정수와의 차이가 정확히 1/128이므로 기존 검사 `difference >= 1/128`에서 거부되었고 Y가 0으로 복원됨. 실제 `rejected-x` 기록으로 원인 확인.
+- 허용 오차의 경계값을 포함(`difference > 1/128`일 때만 거부)하도록 수정. 허용 범위 자체는 확대하지 않음. 실제 raw X/Y와 inputW/inputH=0 조건, Move Mode On/Off 및 반복 Y 입력을 콜백 회귀 테스트에 재생. 경계값 바로 바깥의 입력은 계속 거부하는 검사 추가.
+- beta.4 버전/번들/설치 안내/PiPL 동기화. 진단 로그는 `/tmp/MDTransform-PresetInput-beta4.log`. 실제 호스트에서 수정 버전의 결과 확인은 재시험 필요.
+- 검증: 실측 raw 값과 해상도 조건을 재생한 콜백 회귀 및 기존 CPU 렌더 테스트, AddressSanitizer/UBSan 통과. arm64/x86_64 범용 빌드 후 ad-hoc 서명하여 `macOS_MD_Transform.v0.1.4-beta.4.pkg` 생성. 패키지 내 버전(0.1.4b4), 서명, 양쪽 아키텍처, 진단 코드 및 원본 파일 해시 일치 확인. 설치·커밋·푸시는 수행하지 않음.
+
+### [2026-10-02] beta.3 입력 검증 보완 및 Move Mode 위치 수정
+- beta.2 실제 호스트 사용자 보고: Move Mode는 맨 아래여야 하며, X가 0이 아닐 때 Y를 바꿔도 화면이 이동하지 않음. 추가 답변으로 이 경우에도 Y가 0으로 돌아감을 확인. 입력 취소인지 실제 적용/렌더 문제인지는 아직 로그로 확인되지 않음.
+- 기존 Move Mode 인덱스/Disk ID를 보존하며 숨기고, 새 UI 전용 체크박스(Disk ID 36)를 마지막에 추가하여 저장값과 동기화. 표시 순서는 Buttons → Preset Input → Move Mode, 기존 행 수 유지.
+- Point 명령값의 비트 단위 정수 일치 검사를, 정수에서 1/128 미만인 미세 차이를 허용하는 검사로 보완. 큰 소수값과 범위 밖 숫자는 계속 거부. X가 비영일 때 Y 변경을 정밀도 오차로 취소하는 경로를 회귀 테스트로 검증하며, 이 오차가 실제 호스트 증상의 원인인지는 미확정.
+- beta.3 진단 로그를 `/tmp/MDTransform-PresetInput-beta3.log`에 기록(macOS). 입력 콜백의 실제 raw X/Y, 해석값, 적용/거부/내부 이벤트 결정, 모드·End 좌표·배율 기록. 렌더 프레임 로그 없음. SDK 모의 호스트 테스트는 로그 파일 기록을 비활성화.
+- 검증: 마지막 표시 행의 Move Mode 등록/저장값 연결, 비영 X 선택 후 정밀도 오차를 포함한 Y 입력, 기존 회귀/CPU 렌더 테스트 및 AddressSanitizer/UBSan 통과. arm64/x86_64 beta.3 빌드 후 ad-hoc 서명하여 `macOS_MD_Transform.v0.1.4-beta.3.pkg` 생성. 패키지 내 버전(0.1.4b3), 진단 코드, 서명, 아키텍처 및 빌드 원본과 파일 일치 확인. 실제 사용자 호스트의 원인·해결 확인은 재시험 로그를 기다림.
+
+### [2026-10-02] 좌표형 프리셋 입력 시험 구현
+- 사용자가 파일 수정·시험 빌드 진행을 승인. 기존 숫자형 Preset Code는 숨김으로 보존하고, 마지막에 UI 전용 Point `Preset Input (X mode / Y preset)`을 추가. 기존 파라미터 인덱스/Disk ID 유지; 보이는 행 수 유지. 인덱스 보존 때문에 입력란은 Move Mode 아래에 배치.
+- X=0/1/2는 End 모드, Y=1~35는 프리셋 실행 명령. 사용자 값 변경 콜백에서 실행한 뒤 Y=0으로 초기화. X 변경만으로는 Move Mode의 End→Start 복사를 하지 않음. Custom 위치는 모드 변경 시 좌표·배율 유지.
+- Point는 `PF_PUI_STD_CONTROL_ONLY`이므로 값 변경 플래그 없이 `PF_UpdateParamUI`로 갱신. X의 영속 상태는 기존 End Mask Mode, 명시적 프리셋 식별은 기존 숨김 코드로 유지. UI 갱신은 실행 명령을 발생시키지 않으며 저장된 변환·모드를 수정하지 않음.
+- `downsample_x/y`는 사용자 변경 콜백에서 유효하지 않으므로 입력 숫자에 배율 보정을 하지 않음. 실제 Premiere의 Point 값 전달 및 UI 초기화 동작은 별도 호스트 검증이 필요함. 렌더링·타이밍 파이프라인은 수정하지 않음.
+
+
+- 검증: 실제 ParamsSetup/사용자 변경/UI 갱신 콜백을 호출하는 모의 호스트 테스트, 반복 Y 입력·모드 단독 변경·동시 입력·동기/지연 후속 이벤트·중복 좌표 프리셋·구버전 코드 UI 복원·인스턴스 분리 및 기존 CPU 렌더 테스트 통과. AddressSanitizer/UBSan 검사 통과. arm64/x86_64 시험 빌드 성공 (`build/preset-input-validation/AutoTransform.plugin`). 설치·패키징·커밋·푸시 및 Premiere/Windows 실제 호스트 검증은 수행하지 않음.
+
+### [2026-10-02] macOS 0.1.4-beta.2 시험 패키지
+- 사용자 요청으로 좌표형 입력 UI 시험 패키지 `macOS_MD_Transform.v0.1.4-beta.2.pkg` 생성. macOS About·설치 안내·패키지 파일명을 beta.2로 동기화. macOS Stage=BETA, Build=2, PiPL=41986, 번들 CFBundleVersion=0.1.4b2; Windows 버전은 기존 값 유지.
+- `build/beta.2`에서 arm64/x86_64 범용 빌드 후 번들을 ad-hoc 서명. 기존 0.1.4 설치를 교체하도록 FORCE_REINSTALL=1로 패키징.
+- 패키지 전체를 풀어 버전, 새 Point UI 문자열, 양쪽 아키텍처, 번들 서명, 빌드 원본과 패키지 내부 모든 파일 해시 일치, upgrade-bundle 및 비활성 버전 비교 설정을 확인. 설치 및 Premiere 실제 호스트 검증·커밋·푸시는 수행하지 않음.
+
+### [2026-09-29] 좌우 분할 모드와 좌표 분리
+- Start/End의 분할 모드는 숨김 `AT_START_MASK_MODE` / `AT_END_MASK_MODE`를 기준으로 유지. Position·Scale·오프셋 직접 편집 및 프리셋 테이블 편집으로 모드를 재판정하지 않음. 좌표 버튼 또는 유효한 Preset Code의 명시적 선택에서만 End 모드를 변경하며 Move Mode에서는 End 모드를 Start에 함께 복사.
+- UI의 프리셋 번호 매칭은 저장된 모드 안에서만 수행. 오프셋 1.8에서 우측 13번과 좌측 12번의 좌표가 같아도 모드·버튼·코드가 바뀌지 않음. Custom 위치에서도 좌우 모드의 색상 표시를 유지.
+- CPU, Metal, Windows GPU 모두 같은 저장 모드 해석을 사용. 구버전 미동기화 값 `3`은 End의 유효한 Preset Code로 복원하고, 명시적 기록이 없는 Start는 전체 화면으로 취급. 기존 좌표 비교 호환 경로는 제거하므로 해당 구버전 Start 분할은 사용자가 버튼으로 다시 지정해야 함. 이미 저장된 유효한 모드는 그대로 유지.
+- `PF_Cmd_UPDATE_PARAMS_UI`에서는 Preset Code 값을 변경하지 않음. 직접 편집의 사용자 변경 이벤트에서 현재 모드에 맞는 코드만 동기화. 프로그램이 갱신한 코드의 후속 이벤트는 현재 End와 일치하면 중복 적용하지 않음.
+- 회귀 테스트: `bash tests/run-preset-tests.sh` (macOS SDK 필요). 실제 버튼 클릭·파라미터 변경 콜백, 오프셋 충돌 및 0, 4K/FHD/1/4 해상도, 수동 위치·배율 편집, Custom 모드 표시, Move Mode 복사 및 코드 이벤트 재진입을 검증.
+- 검증 결과: 콜백 회귀 테스트와 기존 CPU 렌더 테스트 통과, macOS arm64/x86_64 범용 빌드 성공. 타이밍·변환 계산은 이전 소스와 동일함을 확인. Premiere 실제 호스트 및 Windows 빌드는 별도 검증 필요.
+
+### [2026-09-29] macOS 0.1.4 prelease02 패키지
+- 사용자 지정 표기 `prelease02`를 파일명·설치 안내·About에 반영. macOS `BUILD_VERSION=2`, PiPL 버전 `40962`를 일치시킴. 번들 및 pkg 숫자 버전은 `0.1.4`.
+- 좌우 모드 수정이 포함된 arm64/x86_64 범용 플러그인으로 `macOS_MD_Transform.v0.1.4-prelease02.pkg` 생성. 기존 0.1.4 설치를 교체하도록 `FORCE_REINSTALL=1`로 패키징.
+- pkg 전체를 풀어 설치 안내의 버전, 두 아키텍처, 구성 파일과 실행 파일의 빌드 원본 일치, 버전 비교 목록이 비어 있고 upgrade 대상 번들이 포함된 설치 메타데이터를 확인. 패키지 생성만 수행하며 실제 설치 및 배포는 별도 작업.
+
 ### [2026-09-25] 현재 UI 및 CPU 픽셀 형식 정합성
 - Transform 최상단 그룹 배치를 정상 사양으로 확정하고, 과거 최하단 고정 규칙을 폐기.
 - MacBook에는 macOS용 SDK, Windows에는 Windows용 SDK를 두는 개발 환경을 명시. macOS 배포 대상은 Apple Silicon.
@@ -225,7 +278,7 @@ AcquireNodeForTime(inSequenceTime)
 3. **Windows용 Adobe SDK**:
    - `Premiere Pro 26.0 C++ SDK (Windows)`
    - `Adobe After Effects SDK 26.5 (Windows)`
-   - *주의*: 저장소에는 라이선스 보호를 위해 SDK가 제외(`.gitignore`)되어 있으므로 프로젝트 루트의 `local_sdk/` 폴더 안에 배치해야 함.
+   - *주의*: 저장소에는 라이선스 보호를 위해 SDK가 제외(`.gitignore`)되어 있으므로 작업공간 루트의 `local_sdk/` 폴더(이 프로젝트 기준 `../local_sdk/`) 안에 배치해야 함.
 4. **Inno Setup 6 (설치 프로그램 제작 도구)**:
    - 공식 사이트(jrsoftware.org)에서 무료 다운로드 설치.
 
@@ -337,3 +390,26 @@ WelcomeLabel2=Adobe Premiere Pro용 키프레임 없는 자동 트랜스폼 플�
 - 사용자 요청에 따라 PiPL에 `CodeMacIntel64`를 추가하고 macOS 빌드에서 arm64/x86_64 바이너리를 각각 링크한 뒤 `lipo`로 결합. 설치 패키지는 양쪽 아키텍처를 요구하며 Intel 설치 제한을 제거.
 - Metal 렌더 스레드 그룹 높이를 장치별 `maxTotalThreadsPerThreadgroup`에 맞추고, 픽셀 형식·행 간격과 필수 GPU 리소스의 실패를 확인. 기존 InPoint, 효과 소속, 전환 시간 계산 및 파라미터 Disk ID는 변경하지 않음.
 - 제공된 macOS SDK로 두 아키텍처 컴파일·링크, PiPL의 `ma64`/`mi64`, arm64 및 Rosetta x86_64 CPU 픽셀 테스트와 임시 패키지의 범용 바이너리 포함을 확인. 현재 개발 환경에는 Metal 오프라인 컴파일러와 Intel Mac Premiere 호스트가 없어 실제 Intel Metal/CPU 렌더 검증은 남아 있음. 배포 버전 갱신 및 정식 지원 표기는 호스트 검증 후 수행.
+
+### [2026-10-08] Duration Scale 파일 수정
+- 사용자 승인으로 그리드 상단에 배타 배율 버튼 3개 및 적용 프레임 숫자를 추가. 기준 Duration 입력값을 유지하며 숨김 Disk ID 37에 효과 인스턴스별 배율 저장.
+- 공통 계산을 UI·CPU·Metal·Windows GPU에 연결. 그리드 UI 높이를 22px 늘리고 기존 그리드 그리기·클릭 좌표를 함께 이동. 기존 파라미터 인덱스/Disk ID 및 Arbitrary 데이터 형식 유지.
+- 콜백 회귀 및 기존 CPU 렌더 테스트, AddressSanitizer/UBSan 통과. 배타 선택/동일 버튼 재클릭/인스턴스 분리/기준값 보존/그리드 클릭 이동/등록 및 반올림 경계를 확인. macOS arm64/x86_64 범용 컴파일·링크 통과 (`/private/tmp/md-duration-scale-validation/AutoTransform.plugin`). Metal 오프라인 컴파일러가 없어 기존 런타임 컴파일 경로로 빌드. 실제 Premiere 배치·저장/재열기·실행 취소 및 GPU 렌더와 Windows 빌드는 별도 확인 필요. 설치·커밋·푸시는 수행하지 않음.
+
+### [2026-10-08] Duration Scale 5버튼 및 간격 변경
+- 사용자 요청으로 x0.75/x1.5 추가, 기존 저장 배율 0/1/2 보존 및 3/4 확장. 240px 영역 내 5개 버튼을 배치하고 적용 프레임 숫자 표시 제거. 그리드와의 세로 간격을 2px에서 10px로 확대.
+- 콜백 회귀·기존 CPU 렌더 테스트 및 macOS arm64/x86_64 컴파일·링크 통과. 서명 후 공용 MediaCore 폴더에 재설치하고 설치본 파일 일치·서명 검증 완료. 실제 Premiere의 배치 및 GPU 렌더는 재실행 후 확인 필요. 커밋·푸시 없음.
+
+### [2026-10-08] macOS 0.1.4 정식 pkg 빌드
+- 사용자 지정 정식 버전으로 macOS About/번들/PiPL/설치 안내·파일명을 0.1.4로 동기화. macOS Stage=RELEASE, Build=1, PiPL=42497, CFBundleVersion=0.1.4. Windows 버전은 유지.
+- macOS 빌드는 임시 입력 진단 로그를 기본 비활성화하며 `AT_PRESET_DIAGNOSTICS=1`일 때만 포함. 공통 효과 계산·UI는 5버튼 검증본 유지.
+- 콜백 회귀/CPU 렌더 테스트 통과. arm64/x86_64 범용 빌드 및 ad-hoc 서명 후 `FORCE_REINSTALL=1`로 `releases/macOS_MD_Transform.v0.1.4.pkg` 생성. 동일 버전 시험판 교체 설정 및 MediaCore 설치 위치 확인.
+- 패키징 중 xattr 제거 권한 경고가 있었으나 pkg 전체 추출 후 빌드 원본과 모든 번들 파일 해시 일치, 서명·아키텍처·PiPL·번들 버전·설치 안내·라이선스·진단 로그 경로 제외 확인. pkg 자체는 Apple Installer 서명 없음. 크기 89179 bytes, SHA256 `f5328780757d1eed27b356a63d1bac2a71eefd4babf22694dbe7fe3ad4181529`.
+- 사용자 확인: 새로 적용한 효과의 5개 배율 선택 및 적용 정상. 미배포 3버튼 시험 효과의 선택 문제는 별도 호환 보완하지 않기로 결정. 실제 Intel Mac 렌더·Windows 빌드·정식 pkg 설치는 이번 단계에서 미검증. 정식 설치·릴리스 업로드·커밋·푸시는 수행하지 않음.
+
+### [2026-10-08] Duration Scale의 그리드 열 정렬
+- 사용자 승인으로 배율 5개 버튼을 그리드 3~7열의 왼쪽/오른쪽 경계에 맞춤. 그리기와 클릭 판정이 기존 그리드 colW와 2px 열 간격을 사용하며, 세로 간격 10px 유지.
+- 기존 콜백/CPU 렌더 회귀 및 macOS 범용 빌드 통과. 0.1.4 정식 pkg 재생성 후 전체 페이로드 파일 일치·플러그인 서명 검증 완료. 실제 Premiere 배치 확인 및 설치·업로드·커밋·푸시는 수행하지 않음. 최신 pkg SHA256 `efdea1fd56ef07636163efae14f398c82f502a0d343a4d360a009a75b0a42611`.
+
+### [2026-10-08] 커밋 전 최종 정식 표기 검증
+- About 설명 문자열의 잔여 beta.5 표기를 0.1.4로 수정. 정식 pkg 재빌드 후 바이너리의 beta.5 및 진단 로그 경로 제외, 전체 페이로드 파일 해시 일치·플러그인 서명·번들 버전 검증 완료. 최신 pkg SHA256 `07975dd8795e91d7f22bc13221c100f4aa1bf30c44a5f2b64f94fb491c909713`.

@@ -993,11 +993,14 @@ public:
             // --- 2. 파라미터 값 읽기 ---
             PrTime tTime = inRenderParams->inClipTime;
 
-            double duration = GetParam(AT_DURATION, tTime).mFloat64;
-            if (duration <= 0.0)
-            {
-                duration = DEFAULT_DURATION;
-            }
+            PrParam durationScale = {};
+            int scaleSelection = 0;
+            if (mVideoSegmentSuite->GetParam(mNodeID, AT_DURATION_SCALE - 1,
+                    tTime, &durationScale) == suiteError_NoError &&
+                durationScale.mType == kPrParamType_Int32)
+                scaleSelection = durationScale.mInt32;
+            double duration = ATTiming::EffectiveFrames(
+                GetParam(AT_DURATION, tTime).mFloat64, scaleSelection);
 
             // 이징 프리셋 및 Ease In/Out 값
             int preset = GetParam(AT_EASING_PRESET, tTime).mInt32;
@@ -1121,10 +1124,6 @@ public:
             params.cx         = (float)width  / 2.0f;
             params.cy         = (float)height / 2.0f;
 
-            // <, > 모디파이어 화면 분할 투명화 및 오프셋 배율 적용
-            double offsetMult = GetParam(AT_MODIFIER_OFFSET_MULT, tTime).mFloat64;
-            if (offsetMult < 0.0) offsetMult = 0.0;
-
             PrParam startMaskParam = {};
             PrParam endMaskParam = {};
             int startMode = 3, endMode = 3;
@@ -1136,28 +1135,10 @@ public:
                     tTime, &endMaskParam) == suiteError_NoError &&
                 endMaskParam.mType == kPrParamType_Int32)
                 endMode = endMaskParam.mInt32;
-            // Older saved effects have no synchronized mask metadata yet.
-            if (startMode < 0 || startMode > 2 || endMode < 0 || endMode > 2)
-            {
-                PresetDataBlock defaultPresets;
-                GetDefaultPresets(&defaultPresets);
-                // Legacy Preset Code records the End mode even for edited presets.
-                if (endMode < 0 || endMode > 2)
-                {
-                    const int code = GetParam(AT_PRESET_CODE, tTime).mInt32;
-                    if (code >= 1 && code <= AT_NUM_PRESETS) endMode = (int)PresetModifier::X1;
-                    else if (code >= 101 && code <= 100 + AT_NUM_PRESETS) endMode = (int)PresetModifier::None;
-                    else if (code >= 201 && code <= 200 + AT_NUM_PRESETS) endMode = (int)PresetModifier::X2;
-                }
-                if (startMode < 0 || startMode > 2)
-                    startMode = (int)FindMatchingPresetExtPixel(&defaultPresets,
-                        startPosX, startPosY, startScale * 100.0,
-                        width, height, offsetMult).modifier;
-                if (endMode < 0 || endMode > 2)
-                    endMode = (int)FindMatchingPresetExtPixel(&defaultPresets,
-                        endPosX, endPosY, endScale * 100.0,
-                        width, height, offsetMult).modifier;
-            }
+            // Saved mask state is authoritative, including for custom transforms.
+            startMode = static_cast<int>(ATPreset::ResolveMaskMode(startMode));
+            endMode = static_cast<int>(ATPreset::ResolveMaskMode(endMode,
+                GetParam(AT_PRESET_CODE, tTime).mInt32));
 
             float halfW = (float)width * 0.5f;
 

@@ -5,15 +5,17 @@
 Icon
 ._*
 
-# Local SDK & Proprietary Resources
-local_sdk/
+# Shared SDK at workspace root & Proprietary Resources
+/local_sdk/
 *.zip
 
-# Build artifacts
+# Build artifacts (all projects, including nested source folders)
 build/
-AutoTransform/build/
+dist/
 obj/
+releases/
 *.o
+*.obj
 *.air
 *.metallib
 *.rsrc
@@ -22,6 +24,13 @@ obj/
 *.plugin
 *.aex
 *.pkg
+*.ccx
+*.exe
+*.dll
+*.lib
+*.exp
+*.ilk
+*.idb
 *.pdb
 *.cso
 *.rs
@@ -33,5 +42,12 @@ autotransform_debug.log
 # IDE & Editor
 .vscode/
 .idea/
+.vs/
+*.vcxproj.user
+*.suo
 *.xcodeproj/
 *.xcworkspace/
+
+# Node dependencies and test coverage (UXP projects)
+node_modules/
+coverage/

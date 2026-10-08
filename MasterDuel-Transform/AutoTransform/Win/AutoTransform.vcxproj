@@ -61,7 +61,7 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>MSWindows;WIN32;_DEBUG;_WINDOWS;_USRDLL;_USE_MATH_DEFINES;PRWIN_ENV;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util;$(ProjectDir)..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers;$(ProjectDir)..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers\SP;$(ProjectDir)..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Projects\GPUVideoFilter\Utils;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers\SP;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources;$(CUDA_PATH)\include;$(CUDA_SDK_BASE_PATH)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util;$(ProjectDir)..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers;$(ProjectDir)..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers\SP;$(ProjectDir)..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Projects\GPUVideoFilter\Utils;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers\SP;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources;$(CUDA_PATH)\include;$(CUDA_SDK_BASE_PATH)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <LanguageStandard>stdcpp14</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
@@ -76,7 +76,7 @@
     </Link>
     <ResourceCompile>
       <PreprocessorDefinitions>_DEBUG;PRWIN_ENV;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/c 65001 %(AdditionalOptions)</AdditionalOptions>
     </ResourceCompile>
   </ItemDefinitionGroup>
@@ -87,7 +87,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <PreprocessorDefinitions>MSWindows;WIN32;NDEBUG;_WINDOWS;_USRDLL;_USE_MATH_DEFINES;PRWIN_ENV;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util;$(ProjectDir)..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers;$(ProjectDir)..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers\SP;$(ProjectDir)..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Projects\GPUVideoFilter\Utils;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers\SP;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources;$(CUDA_PATH)\include;$(CUDA_SDK_BASE_PATH)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util;$(ProjectDir)..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers;$(ProjectDir)..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers\SP;$(ProjectDir)..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Projects\GPUVideoFilter\Utils;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers\SP;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources;$(CUDA_PATH)\include;$(CUDA_SDK_BASE_PATH)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <LanguageStandard>stdcpp14</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
@@ -104,7 +104,7 @@
     </Link>
     <ResourceCompile>
       <PreprocessorDefinitions>NDEBUG;PRWIN_ENV;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers;$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/c 65001 %(AdditionalOptions)</AdditionalOptions>
     </ResourceCompile>
   </ItemDefinitionGroup>
@@ -114,7 +114,7 @@
     <ClInclude Include="..\AutoTransform_Strings.h" />
     <ClInclude Include="..\DirectXUtils.h" />
     <ClInclude Include="..\AutoTransform_CSO.h" />
-    <ClInclude Include="..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Projects\GPUVideoFilter\Utils\PrGPUFilterModule.h" />
+    <ClInclude Include="..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Projects\GPUVideoFilter\Utils\PrGPUFilterModule.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\AutoTransform.cpp" />
@@ -123,10 +123,10 @@
     <ClCompile Include="..\AutoTransform_Strings.cpp" />
     <ClCompile Include="..\AutoTransform_GPU_Win.cpp" />
     <ClCompile Include="..\DirectXUtils.cpp" />
-    <ClCompile Include="..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util\AEFX_SuiteHelper.c" />
-    <ClCompile Include="..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util\AEGP_SuiteHandler.cpp" />
-    <ClCompile Include="..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util\MissingSuiteError.cpp" />
-    <ClCompile Include="..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util\Smart_Utils.cpp" />
+    <ClCompile Include="..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util\AEFX_SuiteHelper.c" />
+    <ClCompile Include="..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util\AEGP_SuiteHandler.cpp" />
+    <ClCompile Include="..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util\MissingSuiteError.cpp" />
+    <ClCompile Include="..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util\Smart_Utils.cpp" />
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="..\AutoTransform.hlsl">
@@ -147,12 +147,12 @@ powershell -ExecutionPolicy Bypass -File "$(ProjectDir)..\generate_cso_header.ps
   <ItemGroup>
     <CustomBuild Include="..\AutoTransformPiPL.r">
       <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Converting PiPL for AutoTransform</Message>
-      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">cl /D "PRWIN_ENV" /I "$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers" /I "$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources" /EP "..\AutoTransformPiPL.r" &gt; "$(IntDir)AutoTransformPiPL.rr"
-"$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources\PiPLTool.exe" "$(IntDir)AutoTransformPiPL.rr" "..\AutoTransform.rcp"</Command>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">cl /D "PRWIN_ENV" /I "$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers" /I "$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources" /EP "..\AutoTransformPiPL.r" &gt; "$(IntDir)AutoTransformPiPL.rr"
+"$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources\PiPLTool.exe" "$(IntDir)AutoTransformPiPL.rr" "..\AutoTransform.rcp"</Command>
       <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(IntDir)AutoTransformPiPL.rr;..\AutoTransform.rcp;%(Outputs)</Outputs>
       <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Converting PiPL for AutoTransform</Message>
-      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">cl /D "PRWIN_ENV" /I "$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers" /I "$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources" /EP "..\AutoTransformPiPL.r" &gt; "$(IntDir)AutoTransformPiPL.rr"
-"$(ProjectDir)..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources\PiPLTool.exe" "$(IntDir)AutoTransformPiPL.rr" "..\AutoTransform.rcp"</Command>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">cl /D "PRWIN_ENV" /I "$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers" /I "$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources" /EP "..\AutoTransformPiPL.r" &gt; "$(IntDir)AutoTransformPiPL.rr"
+"$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources\PiPLTool.exe" "$(IntDir)AutoTransformPiPL.rr" "..\AutoTransform.rcp"</Command>
       <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(IntDir)AutoTransformPiPL.rr;..\AutoTransform.rcp;%(Outputs)</Outputs>
     </CustomBuild>
   </ItemGroup>

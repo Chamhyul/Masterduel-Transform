@@ -8,14 +8,17 @@ PROJ_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$PROJ_DIR/build}"
 PLUGIN_BUNDLE="$BUILD_DIR/AutoTransform.plugin"
 ROOT_DIR="$(cd "$PROJ_DIR/.." && pwd)"
+WORKSPACE_DIR="$(cd "$ROOT_DIR/.." && pwd)"
 VERSION="0.1.4"
-OUTPUT_PKG="${OUTPUT_PKG:-$ROOT_DIR/macOS_MD_Transform.v${VERSION}-beta.1.pkg}"
+RELEASE_LABEL=""
+DISPLAY_VERSION="$VERSION${RELEASE_LABEL:+ $RELEASE_LABEL}"
+OUTPUT_PKG="${OUTPUT_PKG:-$ROOT_DIR/releases/macOS_MD_Transform.v${VERSION}${RELEASE_LABEL:+-$RELEASE_LABEL}.pkg}"
 VERSION_CHECKED="<true/>"
 if [ "${FORCE_REINSTALL:-0}" = "1" ]; then
     VERSION_CHECKED="<false/>"
 fi
 
-echo "=== Packaging MasterDuel Transform v${VERSION} ==="
+echo "=== Packaging MasterDuel Transform v${DISPLAY_VERSION} ==="
 echo "Bundle: $PLUGIN_BUNDLE"
 echo "Output: $OUTPUT_PKG"
 
@@ -30,6 +33,8 @@ if ! lipo "$PLUGIN_BUNDLE/Contents/MacOS/AutoTransform" -verify_arch arm64 ||
     exit 1
 fi
 
+mkdir -p "$(dirname "$OUTPUT_PKG")"
+
 WORKDIR="$BUILD_DIR/pkg_work"
 rm -rf "$WORKDIR"
 mkdir -p "$WORKDIR/root" "$WORKDIR/resources"
@@ -41,7 +46,7 @@ xattr -cr "$WORKDIR/root"
 
 # Copy Welcome and License resources
 cp "$PROJ_DIR/Mac/welcome.html" "$WORKDIR/resources/"
-cp "$ROOT_DIR/LICENSE" "$WORKDIR/resources/license.txt"
+cp "$WORKSPACE_DIR/LICENSE" "$WORKDIR/resources/license.txt"
 
 # Generate component.plist for upgrade/version checking
 cat << EOF > "$WORKDIR/component.plist"
@@ -78,7 +83,7 @@ pkgbuild \
 cat << EOF > "$WORKDIR/distribution.xml"
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="1">
-    <title>MasterDuel Transform v${VERSION} 시험판 (macOS 전용)</title>
+    <title>MasterDuel Transform v${DISPLAY_VERSION} (macOS 전용)</title>
     <welcome file="welcome.html" mime-type="text/html"/>
     <license file="license.txt" mime-type="text/plain"/>
     <options customize="never" require-scripts="false"/>

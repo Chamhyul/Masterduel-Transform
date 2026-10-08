@@ -17,6 +17,8 @@
 #include <string.h>
 #include <mutex>
 #include <unordered_set>
+#include <cstdlib>
+#include <ctime>
 /* ================================================================
  *  About
  * ================================================================ */
@@ -31,11 +33,12 @@ static PF_Err About(
 
     suites.ANSICallbacksSuite1()->sprintf(
         out_data->return_msg,
-        "%s v%d.%d.%d\r%s",
+        "%s v%d.%d.%d%s\r%s",
         STR(StrID_Name),
         MAJOR_VERSION,
         MINOR_VERSION,
         BUG_VERSION,
+        AT_VERSION_SUFFIX,
         STR(StrID_Description));
 
     return PF_Err_NONE;
@@ -237,6 +240,19 @@ static PF_Err ParamsSetup(
         PF_ParamFlag_CANNOT_TIME_VARY | PF_ParamFlag_SUPERVISE,
         END_SCALE_DISK_ID);
 
+    /* Mode Offset (배율 슬라이더: 기본값 3.0) */
+    PF_ADD_FLOAT_SLIDERX(
+        STR(StrID_OffsetMult_Name),
+        0.0,
+        10.0,
+        0.0,
+        10.0,
+        3.0,
+        PF_Precision_TENTHS,
+        0,
+        PF_ParamFlag_CANNOT_TIME_VARY,
+        MODIFIER_OFFSET_MULT_DISK_ID);
+
     AEFX_CLR_STRUCT(def);
     PF_END_TOPIC(GROUP_TRANSFORM_END_DISK_ID);
 
@@ -258,7 +274,7 @@ static PF_Err ParamsSetup(
         DEFAULT_DURATION,
         PF_Precision_INTEGER,
         0,
-        PF_ParamFlag_CANNOT_TIME_VARY,
+        PF_ParamFlag_CANNOT_TIME_VARY | PF_ParamFlag_SUPERVISE,
         DURATION_DISK_ID);
 
     /* Easing Preset 드롭다운 */
@@ -377,19 +393,6 @@ static PF_Err ParamsSetup(
         PF_ParamFlag_SUPERVISE | PF_ParamFlag_CANNOT_TIME_VARY,
         EDITOR_SCALE_DISK_ID);
 
-    /* Modifier Offset Multiplier (배율 슬라이더: 기본값 3.0) */
-    PF_ADD_FLOAT_SLIDERX(
-        STR(StrID_OffsetMult_Name),
-        0.0,
-        10.0,
-        0.0,
-        10.0,
-        3.0,
-        PF_Precision_TENTHS,
-        0,
-        PF_ParamFlag_CANNOT_TIME_VARY,
-        MODIFIER_OFFSET_MULT_DISK_ID);
-
     AEFX_CLR_STRUCT(def);
     PF_END_TOPIC(GROUP_PRESET_SETTINGS_END_DISK_ID);
 
@@ -431,9 +434,10 @@ static PF_Err ParamsSetup(
         err = (*(in_data->inter.register_ui))(in_data->effect_ref, &ci);
     }
 
-    /* Preset Code (키보드 매크로용 숫자 입력란) */
+    /* Legacy code: retain type, disk ID and index for saved projects/GPU. */
     AEFX_CLR_STRUCT(def);
     def.flags = PF_ParamFlag_SUPERVISE | PF_ParamFlag_CANNOT_TIME_VARY;
+    def.ui_flags = PF_PUI_INVISIBLE;
     PF_ADD_SLIDER(
         STR(StrID_PresetCode_Name),
         0,
@@ -443,9 +447,10 @@ static PF_Err ParamsSetup(
         0,
         PRESET_CODE_DISK_ID);
 
-    /* Move Mode 체크박스 */
+    /* Persisted Move Mode: preserve its index/ID, expose a UI-only proxy below. */
     AEFX_CLR_STRUCT(def);
-    def.flags = PF_ParamFlag_CANNOT_TIME_VARY;
+    def.flags = PF_ParamFlag_CANNOT_TIME_VARY | PF_ParamFlag_SUPERVISE;
+    def.ui_flags = PF_PUI_INVISIBLE;
     PF_ADD_CHECKBOX(
         STR(StrID_MoveMode_Name),
         "",
@@ -464,6 +469,22 @@ static PF_Err ParamsSetup(
     def.flags = PF_ParamFlag_CANNOT_TIME_VARY | PF_ParamFlag_CANNOT_INTERP;
     def.ui_flags = PF_PUI_INVISIBLE;
     PF_ADD_SLIDER("End Mask Mode", 0, 3, 0, 3, 3, END_MASK_MODE_DISK_ID);
+
+    // Append without shifting any existing CPU/GPU parameter indices.
+    AEFX_CLR_STRUCT(def);
+    def.flags = PF_ParamFlag_SUPERVISE | PF_ParamFlag_CANNOT_TIME_VARY;
+    def.ui_flags = PF_PUI_STD_CONTROL_ONLY;
+    PF_ADD_POINT("Fast Code (Mode, Preset)", 0, 0, false, PRESET_INPUT_DISK_ID);
+
+    AEFX_CLR_STRUCT(def);
+    def.flags = PF_ParamFlag_SUPERVISE | PF_ParamFlag_CANNOT_TIME_VARY;
+    def.ui_flags = PF_PUI_STD_CONTROL_ONLY;
+    PF_ADD_CHECKBOX(STR(StrID_MoveMode_Name), "", FALSE, 0, MOVE_MODE_UI_DISK_ID);
+
+    AEFX_CLR_STRUCT(def);
+    def.flags = PF_ParamFlag_CANNOT_TIME_VARY | PF_ParamFlag_CANNOT_INTERP;
+    def.ui_flags = PF_PUI_INVISIBLE;
+    PF_ADD_SLIDER("Duration Scale", 0, 4, 0, 4, 0, DURATION_SCALE_DISK_ID);
 
     out_data->num_params = AT_NUM_PARAMS;
 
@@ -508,122 +529,43 @@ static bool GetEffectPresetData(PF_InData* in_data, PF_ParamDef* params[], Prese
     return false;
 }
 
-/* ================================================================
- *  Preset 헬퍼 — 현재 Position/Scale이 어느 프리셋 및 모디파이어와 일치하는지 검색
- *  반환: MatchResult (presetId 1~35 또는 0, modifier None/X1/X2)
- * ================================================================ */
-
-MatchResult FindMatchingPresetExtPixel(
-    const PresetDataBlock* data,
-    double                 curX,
-    double                 curY,
-    double                 scaleVal,
-    A_long                 clipWidth,
-    A_long                 clipHeight,
-    double                 offsetMult)
+/* Mask state is explicit; position/scale matching is only for button identity. */
+static PresetModifier GetMaskMode(PF_ParamDef* params[], int modeParam)
 {
-    MatchResult res = { 0, PresetModifier::None };
-    if (!data || clipWidth <= 0 || clipHeight <= 0) return res;
-
-    for (int i = 0; i < AT_NUM_PRESETS; i++)
-    {
-        double baseY = (data->presets[i].y / PRESET_BASE_H) * (double)clipHeight;
-        if (fabs(curY - baseY) >= 2.0) continue;
-        if (fabs(scaleVal - data->presets[i].scale) >= 0.1) continue;
-
-        double baseScale = data->presets[i].scale;
-
-        // 1) None (오프셋 없음)
-        double expectedX_None = (data->presets[i].x / PRESET_BASE_W) * (double)clipWidth;
-        if (fabs(curX - expectedX_None) < 2.0)
-        {
-            res.presetId = i + 1;
-            res.modifier = PresetModifier::None;
-            return res;
-        }
-
-        // 2) X1 (<): base_x - scale * offsetMult
-        double expectedX_X1 = ((data->presets[i].x - (baseScale * offsetMult)) / PRESET_BASE_W) * (double)clipWidth;
-        if (fabs(curX - expectedX_X1) < 2.0)
-        {
-            res.presetId = i + 1;
-            res.modifier = PresetModifier::X1;
-            return res;
-        }
-
-        // 3) X2 (>): base_x + scale * offsetMult
-        double expectedX_X2 = ((data->presets[i].x + (baseScale * offsetMult)) / PRESET_BASE_W) * (double)clipWidth;
-        if (fabs(curX - expectedX_X2) < 2.0)
-        {
-            res.presetId = i + 1;
-            res.modifier = PresetModifier::X2;
-            return res;
-        }
-    }
-    return res;
+    const int legacyCode = modeParam == AT_END_MASK_MODE ? params[AT_PRESET_CODE]->u.sd.value : 0;
+    return ATPreset::ResolveMaskMode(params[modeParam]->u.sd.value, legacyCode);
 }
 
-static MatchResult FindMatchingPresetExt(
-    const PresetDataBlock* data,
-    PF_Fixed               xFixed,
-    PF_Fixed               yFixed,
-    PF_FpShort             scaleVal,
-    A_long                 clipWidth,
-    A_long                 clipHeight,
-    double                 offsetMult = 3.0)
+static void SetMaskMode(PF_InData* in_data, PF_ParamDef* params[],
+    int modeParam, PresetModifier mode)
 {
-    return FindMatchingPresetExtPixel(
-        data,
-        FIX_2_FLOAT(xFixed),
-        FIX_2_FLOAT(yFixed),
-        (double)scaleVal,
-        clipWidth,
-        clipHeight,
-        offsetMult);
-}
-
-static int FindMatchingPreset(
-    const PresetDataBlock* data,
-    PF_Fixed               xFixed,
-    PF_Fixed               yFixed,
-    PF_FpShort             scaleVal,
-    A_long                 clipWidth,
-    A_long                 clipHeight)
-{
-    MatchResult m = FindMatchingPresetExt(data, xFixed, yFixed, scaleVal, clipWidth, clipHeight);
-    return (m.presetId > 0 && m.modifier == PresetModifier::None) ? (m.presetId - 1) : -1;
-}
-
-static void SyncMaskModes(PF_InData* in_data, PF_ParamDef* params[])
-{
-    if (!in_data || !params || !params[AT_START_MASK_MODE] || !params[AT_END_MASK_MODE]) return;
-
-    PresetDataBlock presets;
-    GetEffectPresetData(in_data, params, &presets);
-    A_long width = params[AT_INPUT]->u.ld.width;
-    A_long height = params[AT_INPUT]->u.ld.height;
-    if (width <= 0) width = in_data->width > 0 ? in_data->width : (A_long)PRESET_BASE_W;
-    if (height <= 0) height = in_data->height > 0 ? in_data->height : (A_long)PRESET_BASE_H;
-    double offset = params[AT_MODIFIER_OFFSET_MULT]->u.fs_d.value;
-    if (offset < 0.0) offset = 0.0;
-
-    const int positions[] = { AT_START_POSITION, AT_END_POSITION };
-    const int scales[] = { AT_START_SCALE, AT_END_SCALE };
-    const int modes[] = { AT_START_MASK_MODE, AT_END_MASK_MODE };
+    const A_long value = static_cast<A_long>(mode);
+    if (params[modeParam]->u.sd.value == value) return;
+    params[modeParam]->u.sd.value = value;
+    params[modeParam]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
     AEGP_SuiteHandler suites(in_data->pica_basicP);
-    for (int i = 0; i < 2; ++i) {
-        const MatchResult match = FindMatchingPresetExt(&presets,
-            params[positions[i]]->u.td.x_value,
-            params[positions[i]]->u.td.y_value,
-            params[scales[i]]->u.fs_d.value, width, height, offset);
-        const A_long mode = static_cast<A_long>(match.modifier);
-        if (params[modes[i]]->u.sd.value != mode) {
-            params[modes[i]]->u.sd.value = mode;
-            params[modes[i]]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
-            suites.ParamUtilsSuite3()->PF_UpdateParamUI(
-                in_data->effect_ref, modes[i], params[modes[i]]);
-        }
-    }
+    suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, modeParam, params[modeParam]);
+}
+
+static void InitializeMaskModes(PF_InData* in_data, PF_ParamDef* params[])
+{
+    // Only resolve legacy sentinels. Valid modes remain unchanged by every edit.
+    SetMaskMode(in_data, params, AT_START_MASK_MODE, GetMaskMode(params, AT_START_MASK_MODE));
+    SetMaskMode(in_data, params, AT_END_MASK_MODE, GetMaskMode(params, AT_END_MASK_MODE));
+}
+
+static MatchResult MatchTransform(PF_ParamDef* params[], const PresetDataBlock& presets,
+    bool isEnd, A_long width, A_long height, double offset)
+{
+    const int position = isEnd ? AT_END_POSITION : AT_START_POSITION;
+    const int scale = isEnd ? AT_END_SCALE : AT_START_SCALE;
+    const PresetModifier mode = GetMaskMode(params, isEnd ? AT_END_MASK_MODE : AT_START_MASK_MODE);
+    const MatchResult selected = ATPreset::DecodeCode(params[AT_PRESET_CODE]->u.sd.value);
+    const int preferredId = isEnd && selected.modifier == mode ? selected.presetId : 0;
+    return ATPreset::MatchPreset(presets.presets, AT_NUM_PRESETS,
+        FIX_2_FLOAT(params[position]->u.td.x_value),
+        FIX_2_FLOAT(params[position]->u.td.y_value), params[scale]->u.fs_d.value,
+        width, height, offset, mode, preferredId);
 }
 
 /* ================================================================
@@ -631,13 +573,116 @@ static void SyncMaskModes(PF_InData* in_data, PF_ParamDef* params[])
  * ================================================================ */
 
 static bool s_isInternalUpdating = false;
-static A_long s_lastProgrammedPresetCode = -1;
 
 struct AutoInternalUpdateGuard
 {
+    bool previous = s_isInternalUpdating;
     AutoInternalUpdateGuard()  { s_isInternalUpdating = true; }
-    ~AutoInternalUpdateGuard() { s_isInternalUpdating = false; }
+    ~AutoInternalUpdateGuard() { s_isInternalUpdating = previous; }
 };
+
+// UI-only command control. End mask is its persistent X state; Y is never saved.
+// STD_CONTROL_ONLY values use UpdateParamUI, not CHANGED_VALUE (SDK exception).
+static void SyncPresetInputUI(PF_InData* in_data, PF_ParamDef* params[])
+{
+    AutoInternalUpdateGuard guard;
+    PF_ParamDef* input = params[AT_PRESET_INPUT];
+    input->u.td.x_value = FLOAT2FIX(static_cast<int>(GetMaskMode(params, AT_END_MASK_MODE)));
+    input->u.td.y_value = 0;
+    input->uu.change_flags = 0;
+    AEGP_SuiteHandler suites(in_data->pica_basicP);
+    suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_PRESET_INPUT, input);
+}
+
+static void SyncMoveModeUI(PF_InData* in_data, PF_ParamDef* params[])
+{
+    AutoInternalUpdateGuard guard;
+    PF_ParamDef* control = params[AT_MOVE_MODE_UI];
+    control->u.bd.value = params[AT_MOVE_MODE]->u.bd.value;
+    control->uu.change_flags = 0;
+    AEGP_SuiteHandler suites(in_data->pica_basicP);
+    suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_MOVE_MODE_UI, control);
+}
+
+// Temporary beta diagnostics: only user-command callbacks, never render frames.
+static void LogPresetInput(PF_InData* in_data, PF_ParamDef* params[],
+    PF_Fixed rawX, PF_Fixed rawY, const char* decision)
+{
+#ifndef AT_DISABLE_PRESET_DIAGNOSTICS
+    static std::mutex logMutex;
+    std::lock_guard<std::mutex> lock(logMutex);
+#ifdef AE_OS_WIN
+    const char* directory = std::getenv("TEMP");
+    if (!directory) return;
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/MDTransform-PresetInput-beta5.log", directory);
+#else
+    const char* path = "/tmp/MDTransform-PresetInput-beta5.log";
+#endif
+    FILE* file = fopen(path, "a");
+    if (!file) return;
+    fprintf(file, "time=%lld version=%d.%d.%d%s effect=%p decision=%s "
+        "rawX=%ld rawY=%ld x=%.9f y=%.9f width=%ld height=%ld "
+        "inputW=%ld inputH=%ld endMode=%d code=%ld move=%d "
+        "endX=%.6f endY=%.6f scale=%.6f\n",
+        static_cast<long long>(std::time(nullptr)), MAJOR_VERSION, MINOR_VERSION,
+        BUG_VERSION, AT_VERSION_SUFFIX, reinterpret_cast<void*>(in_data->effect_ref), decision,
+        static_cast<long>(rawX), static_cast<long>(rawY), FIX_2_FLOAT(rawX), FIX_2_FLOAT(rawY),
+        static_cast<long>(in_data->width), static_cast<long>(in_data->height),
+        static_cast<long>(params[AT_INPUT]->u.ld.width), static_cast<long>(params[AT_INPUT]->u.ld.height),
+        static_cast<int>(GetMaskMode(params, AT_END_MASK_MODE)),
+        static_cast<long>(params[AT_PRESET_CODE]->u.sd.value), params[AT_MOVE_MODE]->u.bd.value != 0,
+        FIX_2_FLOAT(params[AT_END_POSITION]->u.td.x_value),
+        FIX_2_FLOAT(params[AT_END_POSITION]->u.td.y_value), params[AT_END_SCALE]->u.fs_d.value);
+    fclose(file);
+#endif
+}
+
+static void ApplyPresetTransform(PF_InData* in_data, PF_ParamDef* params[],
+    const PresetDataBlock& presets, int presetId, PresetModifier mode,
+    A_long width, A_long height, double offset, bool copyEndToStart)
+{
+    AEGP_SuiteHandler suites(in_data->pica_basicP);
+    if (copyEndToStart)
+    {
+        SetMaskMode(in_data, params, AT_START_MASK_MODE, GetMaskMode(params, AT_END_MASK_MODE));
+        params[AT_START_POSITION]->u.td = params[AT_END_POSITION]->u.td;
+        params[AT_START_POSITION]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
+        params[AT_START_SCALE]->u.fs_d.value = params[AT_END_SCALE]->u.fs_d.value;
+        params[AT_START_SCALE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
+        suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_START_POSITION, params[AT_START_POSITION]);
+        suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_START_SCALE, params[AT_START_SCALE]);
+    }
+    const PresetEntry& preset = presets.presets[presetId - 1];
+    const double sign = mode == PresetModifier::X1 ? -1.0 : mode == PresetModifier::X2 ? 1.0 : 0.0;
+    SetMaskMode(in_data, params, AT_END_MASK_MODE, mode);
+    params[AT_END_POSITION]->u.td.x_value = FLOAT2FIX((preset.x + sign * preset.scale * offset) * width / PRESET_BASE_W);
+    params[AT_END_POSITION]->u.td.y_value = FLOAT2FIX(preset.y * height / PRESET_BASE_H);
+    params[AT_END_POSITION]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
+    params[AT_END_SCALE]->u.fs_d.value = static_cast<PF_FpShort>(preset.scale);
+    params[AT_END_SCALE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
+    suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_END_POSITION, params[AT_END_POSITION]);
+    suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_END_SCALE, params[AT_END_SCALE]);
+    // Preserve explicit identity when user presets share the same transform.
+    params[AT_PRESET_CODE]->u.sd.value = ATPreset::EncodeCode({presetId, mode});
+    params[AT_PRESET_CODE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
+    suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_PRESET_CODE, params[AT_PRESET_CODE]);
+}
+
+static void SyncEndPresetCode(PF_InData* in_data, PF_ParamDef* params[],
+    A_long width, A_long height, double offset)
+{
+    PresetDataBlock presets;
+    GetEffectPresetData(in_data, params, &presets);
+    const A_long code = ATPreset::EncodeCode(MatchTransform(params, presets, true, width, height, offset));
+    SyncPresetInputUI(in_data, params);
+    if (params[AT_PRESET_CODE]->u.sd.value == code) return;
+    AutoInternalUpdateGuard guard;
+    params[AT_PRESET_CODE]->u.sd.value = code;
+    params[AT_PRESET_CODE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
+    AEGP_SuiteHandler suites(in_data->pica_basicP);
+    suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_PRESET_CODE, params[AT_PRESET_CODE]);
+}
 
 /* ================================================================
  *  UserChangedParam — 파라미터 간 상호 동기화
@@ -665,7 +710,15 @@ static PF_Err UserChangedParam(
 
     if (s_isInternalUpdating)
     {
+        if (paramIdx == AT_PRESET_INPUT)
+            LogPresetInput(in_data, params, params[AT_PRESET_INPUT]->u.td.x_value,
+                params[AT_PRESET_INPUT]->u.td.y_value, "ignored-internal");
         return PF_Err_NONE;
+    }
+
+    {
+        AutoInternalUpdateGuard guard;
+        InitializeMaskModes(in_data, params);
     }
 
     /* 클립 실제 해상도 취득 */
@@ -681,36 +734,15 @@ static PF_Err UserChangedParam(
      *  Case 1: Start / End Position / Scale 직접 수정 또는 오프셋 배율 수정
      *  → 그리드 UI 하이라이트 실시간 갱신 및 Preset Code 역동기화
      * ---------------------------------------------------------- */
-    if (paramIdx == AT_START_POSITION || paramIdx == AT_START_SCALE ||
+    if (paramIdx == AT_DURATION)
+    {
+        out_data->out_flags |= PF_OutFlag_REFRESH_UI | PF_OutFlag_FORCE_RERENDER;
+    }
+    else if (paramIdx == AT_START_POSITION || paramIdx == AT_START_SCALE ||
         paramIdx == AT_END_POSITION   || paramIdx == AT_END_SCALE   ||
         paramIdx == AT_MODIFIER_OFFSET_MULT)
     {
-        PresetDataBlock effectPresets;
-        GetEffectPresetData(in_data, params, &effectPresets);
-        MatchResult endMatch = FindMatchingPresetExt(
-            &effectPresets,
-            params[AT_END_POSITION]->u.td.x_value,
-            params[AT_END_POSITION]->u.td.y_value,
-            params[AT_END_SCALE]->u.fs_d.value,
-            clipW, clipH, offsetMult);
-
-        A_long expectedCode = 0;
-        if (endMatch.presetId >= 1 && endMatch.presetId <= AT_NUM_PRESETS)
-        {
-            if (endMatch.modifier == PresetModifier::X1)      expectedCode = endMatch.presetId;       // 0단위 (<)
-            else if (endMatch.modifier == PresetModifier::None) expectedCode = 100 + endMatch.presetId; // 100단위 (기본)
-            else if (endMatch.modifier == PresetModifier::X2) expectedCode = 200 + endMatch.presetId; // 200단위 (>)
-        }
-
-        if (params[AT_PRESET_CODE]->u.sd.value != expectedCode)
-        {
-            AutoInternalUpdateGuard guard;
-            s_lastProgrammedPresetCode = expectedCode;
-            params[AT_PRESET_CODE]->u.sd.value = expectedCode;
-            params[AT_PRESET_CODE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
-            suites.ParamUtilsSuite3()->PF_UpdateParamUI(
-                in_data->effect_ref, AT_PRESET_CODE, params[AT_PRESET_CODE]);
-        }
+        SyncEndPresetCode(in_data, params, clipW, clipH, offsetMult);
 
         out_data->out_flags |= PF_OutFlag_REFRESH_UI;
         if (paramIdx == AT_MODIFIER_OFFSET_MULT)
@@ -720,37 +752,81 @@ static PF_Err UserChangedParam(
     }
 
     /* ----------------------------------------------------------
-     *  Case: Preset Code 입력 (0 < 100 > 200 체계)
-     *  → 해당 도착점 프리셋 버튼을 누른 것과 완전히 동일하게 처리
+     *  Case: UI-only Move Mode proxy and Point command
      * ---------------------------------------------------------- */
-    else if (paramIdx == AT_PRESET_CODE)
+    else if (paramIdx == AT_MOVE_MODE_UI || paramIdx == AT_MOVE_MODE)
     {
-        A_long code = params[AT_PRESET_CODE]->u.sd.value;
-        int targetPresetId = -1;
-        int targetModifier = 0;
-
-        if (code == s_lastProgrammedPresetCode)
+        AutoInternalUpdateGuard guard;
+        if (paramIdx == AT_MOVE_MODE_UI &&
+            params[AT_MOVE_MODE]->u.bd.value != params[AT_MOVE_MODE_UI]->u.bd.value)
         {
-            SyncMaskModes(in_data, params);
+            params[AT_MOVE_MODE]->u.bd.value = params[AT_MOVE_MODE_UI]->u.bd.value;
+            params[AT_MOVE_MODE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
+            suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_MOVE_MODE, params[AT_MOVE_MODE]);
+        }
+        SyncMoveModeUI(in_data, params);
+        out_data->out_flags |= PF_OutFlag_REFRESH_UI;
+    }
+
+    else if (paramIdx == AT_PRESET_INPUT)
+    {
+        AutoInternalUpdateGuard guard;
+        const PF_Fixed rawX = params[AT_PRESET_INPUT]->u.td.x_value;
+        const PF_Fixed rawY = params[AT_PRESET_INPUT]->u.td.y_value;
+        // Interpret command values only in this UI callback, never in render.
+        // No downsample correction: those fields are not valid for this selector.
+        int modeValue = -1, presetId = -1;
+        const bool validX = ATPreset::DecodeCommandInteger(FIX_2_FLOAT(rawX), 2, modeValue);
+        const bool validY = ATPreset::DecodeCommandInteger(FIX_2_FLOAT(rawY), AT_NUM_PRESETS, presetId);
+        LogPresetInput(in_data, params, rawX, rawY, "received");
+        if (!validX || !validY)
+        {
+            LogPresetInput(in_data, params, rawX, rawY, !validX ? "rejected-x" : "rejected-y");
+            SyncPresetInputUI(in_data, params);
+            out_data->out_flags |= PF_OutFlag_REFRESH_UI;
             return PF_Err_NONE;
         }
-        s_lastProgrammedPresetCode = code;
+        const PresetModifier mode = static_cast<PresetModifier>(modeValue);
+        const PresetModifier oldMode = GetMaskMode(params, AT_END_MASK_MODE);
+        if (presetId == 0 && mode == oldMode)
+        {
+            LogPresetInput(in_data, params, rawX, rawY, "ignored-reset");
+            // Normalize fractional idle input without executing another command.
+            if (rawX != FLOAT2FIX(modeValue) || rawY != 0)
+            {
+                SyncPresetInputUI(in_data, params);
+                out_data->out_flags |= PF_OutFlag_REFRESH_UI;
+            }
+            return PF_Err_NONE; // Reset/UI-refresh echo, not another command.
+        }
 
-        if (code >= 1 && code <= AT_NUM_PRESETS)
+        PresetDataBlock presets;
+        GetEffectPresetData(in_data, params, &presets);
+        if (presetId > 0)
         {
-            targetPresetId = (int)code;
-            targetModifier = 1; // 0단위: < (좌측 절반)
+            ApplyPresetTransform(in_data, params, presets, presetId, mode,
+                clipW, clipH, offsetMult, params[AT_MOVE_MODE]->u.bd.value != 0);
         }
-        else if (code >= 101 && code <= 100 + AT_NUM_PRESETS)
+        else
         {
-            targetPresetId = (int)(code - 100);
-            targetModifier = 0; // 100단위: 기본 전체 화면
+            // Match in the OLD mode before changing it. A custom transform keeps
+            // its coordinates; a matched preset is recalculated from its base.
+            const MatchResult current = MatchTransform(params, presets, true, clipW, clipH, offsetMult);
+            if (current.presetId > 0)
+                ApplyPresetTransform(in_data, params, presets, current.presetId, mode,
+                    clipW, clipH, offsetMult, false);
+            else
+                SetMaskMode(in_data, params, AT_END_MASK_MODE, mode);
         }
-        else if (code >= 201 && code <= 200 + AT_NUM_PRESETS)
-        {
-            targetPresetId = (int)(code - 200);
-            targetModifier = 2; // 200단위: > (우측 절반)
-        }
+        SyncEndPresetCode(in_data, params, clipW, clipH, offsetMult);
+        LogPresetInput(in_data, params, rawX, rawY, presetId > 0 ? "applied-preset" : "applied-mode");
+        out_data->out_flags |= PF_OutFlag_REFRESH_UI | PF_OutFlag_FORCE_RERENDER;
+    }
+
+    else if (paramIdx == AT_PRESET_CODE)
+    {
+        const MatchResult selection = ATPreset::DecodeCode(params[AT_PRESET_CODE]->u.sd.value);
+        const int targetPresetId = selection.presetId;
 
         if (targetPresetId >= 1 && targetPresetId <= AT_NUM_PRESETS)
         {
@@ -758,84 +834,24 @@ static PF_Err UserChangedParam(
 
             PresetDataBlock effectPresets;
             GetEffectPresetData(in_data, params, &effectPresets);
-            int newIdx = targetPresetId - 1;
 
-            bool moveMode = (params[AT_MOVE_MODE]->u.bd.value != 0);
+            // Hosts may echo a programmatic code update after the UI guard has
+            // ended. If End already has this transform and mode, do not apply
+            // Move Mode a second time or snap a manual coordinate edit back.
+            const MatchResult current = MatchTransform(params, effectPresets, true, clipW, clipH, offsetMult);
+            if (current.presetId == targetPresetId && current.modifier == selection.modifier)
+                return PF_Err_NONE;
 
-            if (moveMode)
-            {
-                params[AT_START_POSITION]->u.td.x_value = params[AT_END_POSITION]->u.td.x_value;
-                params[AT_START_POSITION]->u.td.y_value = params[AT_END_POSITION]->u.td.y_value;
-                params[AT_START_POSITION]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
-
-                params[AT_START_SCALE]->u.fs_d.value = params[AT_END_SCALE]->u.fs_d.value;
-                params[AT_START_SCALE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
-
-                suites.ParamUtilsSuite3()->PF_UpdateParamUI(
-                    in_data->effect_ref, AT_START_POSITION, params[AT_START_POSITION]);
-                suites.ParamUtilsSuite3()->PF_UpdateParamUI(
-                    in_data->effect_ref, AT_START_SCALE, params[AT_START_SCALE]);
-            }
-
-            double basePresetX = effectPresets.presets[newIdx].x;
-            double basePresetY = effectPresets.presets[newIdx].y;
-            double baseScale   = effectPresets.presets[newIdx].scale;
-
-            if (targetModifier == 1) // X1 (<) 좌측 이동: -(scale * offsetMult)
-            {
-                basePresetX -= (baseScale * offsetMult);
-            }
-            else if (targetModifier == 2) // X2 (>) 우측 이동: +(scale * offsetMult)
-            {
-                basePresetX += (baseScale * offsetMult);
-            }
-
-            double xSet = (basePresetX / PRESET_BASE_W) * (double)clipW;
-            double ySet = (basePresetY / PRESET_BASE_H) * (double)clipH;
-
-            params[AT_END_POSITION]->u.td.x_value = FLOAT2FIX(xSet);
-            params[AT_END_POSITION]->u.td.y_value = FLOAT2FIX(ySet);
-            params[AT_END_POSITION]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
-
-            params[AT_END_SCALE]->u.fs_d.value = (PF_FpShort)baseScale;
-            params[AT_END_SCALE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
-
-            suites.ParamUtilsSuite3()->PF_UpdateParamUI(
-                in_data->effect_ref, AT_END_POSITION, params[AT_END_POSITION]);
-            suites.ParamUtilsSuite3()->PF_UpdateParamUI(
-                in_data->effect_ref, AT_END_SCALE, params[AT_END_SCALE]);
+            ApplyPresetTransform(in_data, params, effectPresets, targetPresetId, selection.modifier,
+                clipW, clipH, offsetMult, params[AT_MOVE_MODE]->u.bd.value != 0);
+            SyncPresetInputUI(in_data, params);
 
             out_data->out_flags |= PF_OutFlag_REFRESH_UI | PF_OutFlag_FORCE_RERENDER;
         }
         else
         {
-            // 유효하지 않은 코드이거나 0 입력 시 실제 매칭 상태로 복구
-            PresetDataBlock effectPresets;
-            GetEffectPresetData(in_data, params, &effectPresets);
-            MatchResult endMatch = FindMatchingPresetExt(
-                &effectPresets,
-                params[AT_END_POSITION]->u.td.x_value,
-                params[AT_END_POSITION]->u.td.y_value,
-                params[AT_END_SCALE]->u.fs_d.value,
-                clipW, clipH, offsetMult);
-
-            A_long expectedCode = 0;
-            if (endMatch.presetId >= 1 && endMatch.presetId <= AT_NUM_PRESETS)
-            {
-                if (endMatch.modifier == PresetModifier::X1)      expectedCode = endMatch.presetId;
-                else if (endMatch.modifier == PresetModifier::None) expectedCode = 100 + endMatch.presetId;
-                else if (endMatch.modifier == PresetModifier::X2) expectedCode = 200 + endMatch.presetId;
-            }
-
-            if (params[AT_PRESET_CODE]->u.sd.value != expectedCode)
-            {
-                AutoInternalUpdateGuard guard;
-                s_lastProgrammedPresetCode = expectedCode;
-                params[AT_PRESET_CODE]->u.sd.value = expectedCode;
-                params[AT_PRESET_CODE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
-                suites.ParamUtilsSuite3()->PF_UpdateParamUI(
-                    in_data->effect_ref, AT_PRESET_CODE, params[AT_PRESET_CODE]);
-            }
+            // Invalid codes restore the current button identity without changing its mode.
+            SyncEndPresetCode(in_data, params, clipW, clipH, offsetMult);
         }
     }
 
@@ -970,7 +986,6 @@ static PF_Err UserChangedParam(
         }
     }
 
-    SyncMaskModes(in_data, params);
     return err;
 }
 
@@ -1015,19 +1030,8 @@ static UIStateInfo GetUIStateInfo(PF_ParamDef* params[], PF_InData* in_data)
     double offsetMult = (double)params[AT_MODIFIER_OFFSET_MULT]->u.fs_d.value;
     if (offsetMult < 0.0) offsetMult = 0.0;
 
-    MatchResult startMatch = FindMatchingPresetExt(
-        &effectPresets,
-        params[AT_START_POSITION]->u.td.x_value,
-        params[AT_START_POSITION]->u.td.y_value,
-        params[AT_START_SCALE]->u.fs_d.value,
-        clipW, clipH, offsetMult);
-
-    MatchResult endMatch = FindMatchingPresetExt(
-        &effectPresets,
-        params[AT_END_POSITION]->u.td.x_value,
-        params[AT_END_POSITION]->u.td.y_value,
-        params[AT_END_SCALE]->u.fs_d.value,
-        clipW, clipH, offsetMult);
+    const MatchResult startMatch = MatchTransform(params, effectPresets, false, clipW, clipH, offsetMult);
+    const MatchResult endMatch = MatchTransform(params, effectPresets, true, clipW, clipH, offsetMult);
 
     state.startIsCustom = (startMatch.presetId == 0);
     state.startPresetId = startMatch.presetId; // 1~35 (0: Custom)
@@ -1077,14 +1081,15 @@ static ButtonColorState GetPresetButtonColorState(int presetId, const UIStateInf
 static ButtonColorState GetModifierButtonColorState(int modId, const UIStateInfo& uiState)
 {
     PresetModifier targetMod = (modId == 1) ? PresetModifier::X1 : PresetModifier::X2;
-    bool isStart = (!uiState.startIsCustom && uiState.startMod == targetMod);
-    bool isEnd   = (!uiState.endIsCustom   && uiState.endMod   == targetMod);
+    bool isStart = (uiState.startMod == targetMod);
+    bool isEnd   = (uiState.endMod == targetMod);
 
     if (isStart && isEnd)
     {
         // 프리셋 번호까지 동일하면 완전 겹침(빨강), 번호가 다르면 일부 겹침(파랑)
-        return (uiState.startPresetId == uiState.endPresetId) ? ButtonColorState::ConflictRed
-                                                              : ButtonColorState::CustomBlue;
+        const bool samePreset = uiState.startPresetId > 0 && uiState.startPresetId == uiState.endPresetId;
+        return (samePreset || uiState.isTransformEqual) ? ButtonColorState::ConflictRed
+                                                        : ButtonColorState::CustomBlue;
     }
     if (isStart)
     {
@@ -1115,9 +1120,9 @@ static ButtonColorState GetCustomButtonColorState(const UIStateInfo& uiState)
         return ButtonColorState::EndGreen;
     }
     // 둘 다 Custom인 경우
-    if (uiState.isTransformEqual)
+    if (uiState.isTransformEqual && uiState.startMod == uiState.endMod)
     {
-        // 실제 좌표/스케일 동일
+        // 실제 좌표/스케일과 분할 모드가 모두 동일
         return ButtonColorState::ConflictRed;
     }
     else
@@ -1253,6 +1258,42 @@ static void DrawSingleButton(
     }
 }
 
+static const char* kDurationLabels[] = {"x0.5", "x0.75", "x1.0", "x1.5", "x2.0"};
+static const int kDurationSelections[] = {1, 3, 0, 4, 2};
+static const int kDurationButtonCount = 5;
+
+static DRAWBOT_RectF32 DurationButtonRect(float x, float y, float colW, int index)
+{
+    DRAWBOT_RectF32 rect = {x + (index + 2) * (colW + 2.0f), y, colW, 20.0f};
+    return rect;
+}
+
+static void DrawDurationRow(DRAWBOT_Suites* suites, DRAWBOT_SurfaceRef surface,
+    DRAWBOT_SupplierRef supplier, DRAWBOT_FontRef font,
+    float x, float y, float colW, PF_ParamDef* params[])
+{
+    const int selected = ATTiming::ResolveScale(params[AT_DURATION_SCALE]->u.sd.value);
+    for (int i = 0; i < kDurationButtonCount; ++i)
+        DrawSingleButton(suites, surface, supplier, font, DurationButtonRect(x, y, colW, i),
+            selected == kDurationSelections[i] ? ButtonColorState::CustomBlue : ButtonColorState::Default, kDurationLabels[i]);
+
+    DRAWBOT_ColorRGBA color = {0.85f, 0.85f, 0.85f, 1.0f};
+    DRAWBOT_BrushRef brush = NULL;
+    DRAWBOT_FontRef smallFont = NULL;
+    if (suites->supplier_suiteP->NewBrush(supplier, &color, &brush) != PF_Err_NONE || !brush) return;
+    if (suites->supplier_suiteP->NewDefaultFont(supplier, 9.0f, &smallFont) == PF_Err_NONE && smallFont)
+    {
+        const char* label = "Duration Scale";
+        DRAWBOT_UTF16Char text[32] = {};
+        for (int j = 0; label[j] && j < 31; ++j) text[j] = label[j];
+        DRAWBOT_PointF32 pos = {x, y + 13.0f};
+        suites->surface_suiteP->DrawString(surface, brush, smallFont, text, &pos,
+            kDRAWBOT_TextAlignment_Left, kDRAWBOT_TextTruncation_None, 0.0f);
+        suites->supplier_suiteP->ReleaseObject(reinterpret_cast<DRAWBOT_ObjectRef>(smallFont));
+    }
+    suites->supplier_suiteP->ReleaseObject(reinterpret_cast<DRAWBOT_ObjectRef>(brush));
+}
+
 /* ================================================================
  *  Custom ECW Grid UI — Draw Event
  * ================================================================ */
@@ -1353,6 +1394,10 @@ static PF_Err DrawEvent(
             const float availW = totalW - margin * 2.0f;
             const float colW   = (availW - gap * 6.0f) / 7.0f;
             const float rowH   = 20.0f;
+
+            DrawDurationRow(&drawbotSuites, surface_ref, supplier_ref, font_ref,
+                originX + margin, originY + margin, colW, params);
+            originY += UI_DURATION_ROW_HEIGHT;
 
             // Row 0: Preset 1 (전체 7열 가로폭)
             DRAWBOT_RectF32 rectR1;
@@ -1514,6 +1559,34 @@ static PF_Err DoClick(
         return err;
     }
 
+    // The five buttons share a single persistent selection, independent of presets.
+    const float scaleY = originY + margin;
+    if (mouseY >= scaleY && mouseY <= scaleY + rowH)
+    {
+        for (int i = 0; i < kDurationButtonCount; ++i)
+        {
+            const auto rect = DurationButtonRect(originX + margin, scaleY, colW, i);
+            if (mouseX >= rect.left && mouseX <= rect.left + rect.width)
+            {
+                if (params[AT_DURATION_SCALE]->u.sd.value != kDurationSelections[i])
+                {
+                    params[AT_DURATION_SCALE]->u.sd.value = kDurationSelections[i];
+                    params[AT_DURATION_SCALE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
+                    suites.ParamUtilsSuite3()->PF_UpdateParamUI(
+                        in_data->effect_ref, AT_DURATION_SCALE, params[AT_DURATION_SCALE]);
+                    out_data->out_flags |= PF_OutFlag_FORCE_RERENDER;
+                }
+                PF_Rect inval(event_extra->effect_win.current_frame);
+                suites.AppSuite4()->PF_InvalidateRect(event_extra->contextH, &inval);
+                event_extra->evt_out_flags |= PF_EO_HANDLED_EVENT | PF_EO_UPDATE_NOW;
+                out_data->out_flags |= PF_OutFlag_REFRESH_UI;
+                return err;
+            }
+        }
+        return err;
+    }
+    originY += UI_DURATION_ROW_HEIGHT;
+
     int clickedPresetId = -1;
 
     // Row 0: Preset 1
@@ -1574,6 +1647,7 @@ static PF_Err DoClick(
     if (clickedPresetId >= 1 && clickedPresetId <= AT_NUM_PRESETS)
     {
         AutoInternalUpdateGuard guard;
+        InitializeMaskModes(in_data, params);
 
         PresetDataBlock effectPresets;
         GetEffectPresetData(in_data, params, &effectPresets);
@@ -1591,6 +1665,7 @@ static PF_Err DoClick(
 
         if (moveMode)
         {
+            SetMaskMode(in_data, params, AT_START_MASK_MODE, GetMaskMode(params, AT_END_MASK_MODE));
             // End -> Start 복사
             params[AT_START_POSITION]->u.td.x_value = params[AT_END_POSITION]->u.td.x_value;
             params[AT_START_POSITION]->u.td.y_value = params[AT_END_POSITION]->u.td.y_value;
@@ -1622,6 +1697,8 @@ static PF_Err DoClick(
             code = 200 + clickedPresetId; // 200단위 (>)
         }
 
+        SetMaskMode(in_data, params, AT_END_MASK_MODE, static_cast<PresetModifier>(s_activeModifier));
+
         // 오프셋 적용 후 모디파이어 토글 자동 해제
         s_activeModifier = 0;
 
@@ -1640,11 +1717,12 @@ static PF_Err DoClick(
         suites.ParamUtilsSuite3()->PF_UpdateParamUI(
             in_data->effect_ref, AT_END_SCALE, params[AT_END_SCALE]);
 
-        s_lastProgrammedPresetCode = code;
         params[AT_PRESET_CODE]->u.sd.value = code;
         params[AT_PRESET_CODE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
         suites.ParamUtilsSuite3()->PF_UpdateParamUI(
             in_data->effect_ref, AT_PRESET_CODE, params[AT_PRESET_CODE]);
+
+        SyncPresetInputUI(in_data, params);
 
         PF_Rect inval(event_extra->effect_win.current_frame);
         suites.AppSuite4()->PF_InvalidateRect(event_extra->contextH, &inval);
@@ -1653,7 +1731,6 @@ static PF_Err DoClick(
         out_data->out_flags |= PF_OutFlag_REFRESH_UI | PF_OutFlag_FORCE_RERENDER;
     }
 
-    SyncMaskModes(in_data, params);
     return err;
 }
 
@@ -2145,7 +2222,8 @@ static PF_Err Render(
         }
     }
 
-    PF_FpLong duration = params[AT_DURATION]->u.fs_d.value;
+    PF_FpLong duration = ATTiming::EffectiveFrames(params[AT_DURATION]->u.fs_d.value,
+        params[AT_DURATION_SCALE]->u.sd.value);
 
     PF_FpLong t = 1.0;
     if (duration > 0.0)
@@ -2260,58 +2338,41 @@ static PF_Err Render(
     }
 
     /* --- 6. Crop / Mask calculation for < and > modifiers --- */
-    PresetDataBlock effectPresets;
-    GetEffectPresetData(in_data, params, &effectPresets);
-
-    double offsetMult = (double)params[AT_MODIFIER_OFFSET_MULT]->u.fs_d.value;
-    if (offsetMult < 0.0) offsetMult = 0.0;
-
-    MatchResult startMatch = FindMatchingPresetExt(
-        &effectPresets,
-        params[AT_START_POSITION]->u.td.x_value,
-        params[AT_START_POSITION]->u.td.y_value,
-        params[AT_START_SCALE]->u.fs_d.value,
-        width, height, offsetMult);
-
-    MatchResult endMatch = FindMatchingPresetExt(
-        &effectPresets,
-        params[AT_END_POSITION]->u.td.x_value,
-        params[AT_END_POSITION]->u.td.y_value,
-        params[AT_END_SCALE]->u.fs_d.value,
-        width, height, offsetMult);
+    const PresetModifier startMode = GetMaskMode(params, AT_START_MASK_MODE);
+    const PresetModifier endMode = GetMaskMode(params, AT_END_MASK_MODE);
 
     PF_FpLong halfW = (PF_FpLong)width * 0.5;
 
-    PF_FpLong startL = (startMatch.modifier == PresetModifier::X2) ? halfW : 0.0;
-    PF_FpLong startR = (startMatch.modifier == PresetModifier::X1) ? halfW : (PF_FpLong)width;
+    PF_FpLong startL = (startMode == PresetModifier::X2) ? halfW : 0.0;
+    PF_FpLong startR = (startMode == PresetModifier::X1) ? halfW : (PF_FpLong)width;
 
-    PF_FpLong endL   = (endMatch.modifier == PresetModifier::X2)   ? halfW : 0.0;
-    PF_FpLong endR   = (endMatch.modifier == PresetModifier::X1)   ? halfW : (PF_FpLong)width;
+    PF_FpLong endL   = (endMode == PresetModifier::X2)   ? halfW : 0.0;
+    PF_FpLong endR   = (endMode == PresetModifier::X1)   ? halfW : (PF_FpLong)width;
 
     ti.cropLeft  = startL + (endL - startL) * easedT;
     ti.cropRight = startR + (endR - startR) * easedT;
 
     // 전체에서 좌우 모드로 가려질 때 4px 여유 마진으로 시작해서 0px로 수렴 (최종 0px 오버랩)
-    if (startMatch.modifier == PresetModifier::None && endMatch.modifier != PresetModifier::None)
+    if (startMode == PresetModifier::None && endMode != PresetModifier::None)
     {
         PF_FpLong bleed = 4.0 * (1.0 - easedT);
-        if (endMatch.modifier == PresetModifier::X1)
+        if (endMode == PresetModifier::X1)
         {
             ti.cropRight += bleed;
         }
-        else if (endMatch.modifier == PresetModifier::X2)
+        else if (endMode == PresetModifier::X2)
         {
             ti.cropLeft -= bleed;
         }
     }
-    else if (startMatch.modifier != PresetModifier::None && endMatch.modifier == PresetModifier::None)
+    else if (startMode != PresetModifier::None && endMode == PresetModifier::None)
     {
         PF_FpLong bleed = 4.0 * easedT;
-        if (startMatch.modifier == PresetModifier::X1)
+        if (startMode == PresetModifier::X1)
         {
             ti.cropRight += bleed;
         }
-        else if (startMatch.modifier == PresetModifier::X2)
+        else if (startMode == PresetModifier::X2)
         {
             ti.cropLeft -= bleed;
         }
@@ -2343,7 +2404,7 @@ static PF_Err Render(
 }
 
 /* ================================================================
- *  UpdateParamsUI — 호스트 UI 갱신 시 Preset Code 동기화
+ *  UpdateParamsUI — 호스트 UI 갱신 및 업데이트 알림
  * ================================================================ */
 
 static PF_Err UpdateParamsUI(
@@ -2353,45 +2414,12 @@ static PF_Err UpdateParamsUI(
     PF_LayerDef* output)
 {
     PF_Err err = PF_Err_NONE;
-    AEGP_SuiteHandler suites(in_data->pica_basicP);
-
     AT_StartUpdateCheck(MAJOR_VERSION, MINOR_VERSION, BUG_VERSION);
     RefreshUpdateBanner(in_data, params);
 
-    A_long clipW = params[AT_INPUT]->u.ld.width;
-    A_long clipH = params[AT_INPUT]->u.ld.height;
-    if (clipW <= 0) clipW = (in_data->width  > 0) ? in_data->width  : (A_long)PRESET_BASE_W;
-    if (clipH <= 0) clipH = (in_data->height > 0) ? in_data->height : (A_long)PRESET_BASE_H;
-
-    double offsetMult = (double)params[AT_MODIFIER_OFFSET_MULT]->u.fs_d.value;
-    if (offsetMult < 0.0) offsetMult = 0.0;
-
-    PresetDataBlock effectPresets;
-    GetEffectPresetData(in_data, params, &effectPresets);
-    MatchResult endMatch = FindMatchingPresetExt(
-        &effectPresets,
-        params[AT_END_POSITION]->u.td.x_value,
-        params[AT_END_POSITION]->u.td.y_value,
-        params[AT_END_SCALE]->u.fs_d.value,
-        clipW, clipH, offsetMult);
-
-    A_long expectedCode = 0;
-    if (endMatch.presetId >= 1 && endMatch.presetId <= AT_NUM_PRESETS)
-    {
-        if (endMatch.modifier == PresetModifier::X1)      expectedCode = endMatch.presetId;       // 0단위 (<)
-        else if (endMatch.modifier == PresetModifier::None) expectedCode = 100 + endMatch.presetId; // 100단위 (기본)
-        else if (endMatch.modifier == PresetModifier::X2) expectedCode = 200 + endMatch.presetId; // 200단위 (>)
-    }
-
-    if (params[AT_PRESET_CODE]->u.sd.value != expectedCode)
-    {
-        AutoInternalUpdateGuard guard;
-        s_lastProgrammedPresetCode = expectedCode;
-        params[AT_PRESET_CODE]->u.sd.value = expectedCode;
-        params[AT_PRESET_CODE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
-        suites.ParamUtilsSuite3()->PF_UpdateParamUI(
-            in_data->effect_ref, AT_PRESET_CODE, params[AT_PRESET_CODE]);
-    }
+    // Only UI-only controls are refreshed; persistent parameters are untouched.
+    SyncPresetInputUI(in_data, params);
+    SyncMoveModeUI(in_data, params);
 
     return err;
 }

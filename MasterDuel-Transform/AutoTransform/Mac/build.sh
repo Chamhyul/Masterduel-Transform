@@ -6,18 +6,19 @@ set -e
 
 # Paths
 PROJ_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+WORKSPACE_DIR="$(cd "$PROJ_DIR/../.." && pwd)"
 
-# Resolve SDK paths (supports local_sdk/ folder or root)
-if [ -d "$PROJ_DIR/../local_sdk/AdobeAfterEffectsSDK_26.5_MacOS/Examples" ]; then
-    AE_SDK_DIR="$PROJ_DIR/../local_sdk/AdobeAfterEffectsSDK_26.5_MacOS/Examples"
+# Resolve shared SDK paths from the workspace root
+if [ -d "$WORKSPACE_DIR/local_sdk/AdobeAfterEffectsSDK_26.5_MacOS/Examples" ]; then
+    AE_SDK_DIR="$WORKSPACE_DIR/local_sdk/AdobeAfterEffectsSDK_26.5_MacOS/Examples"
 else
-    AE_SDK_DIR="$PROJ_DIR/../AdobeAfterEffectsSDK_26.5_MacOS/Examples"
+    AE_SDK_DIR="$WORKSPACE_DIR/AdobeAfterEffectsSDK_26.5_MacOS/Examples"
 fi
 
-if [ -d "$PROJ_DIR/../local_sdk/Premiere Pro 26.0 C++ SDK/Examples" ]; then
-    PREM_SDK_DIR="$PROJ_DIR/../local_sdk/Premiere Pro 26.0 C++ SDK/Examples"
+if [ -d "$WORKSPACE_DIR/local_sdk/Premiere Pro 26.0 C++ SDK/Examples" ]; then
+    PREM_SDK_DIR="$WORKSPACE_DIR/local_sdk/Premiere Pro 26.0 C++ SDK/Examples"
 else
-    PREM_SDK_DIR="$PROJ_DIR/../Premiere Pro 26.0 C++ SDK/Examples"
+    PREM_SDK_DIR="$WORKSPACE_DIR/Premiere Pro 26.0 C++ SDK/Examples"
 fi
 BUILD_DIR="${BUILD_DIR:-$PROJ_DIR/build}"
 PLUGIN_DIR="$BUILD_DIR/AutoTransform.plugin"
@@ -88,6 +89,12 @@ AE_FLAGS=(
     "-I$AE_SDK_DIR/Resources"
     "-I$PROJ_DIR"
 )
+
+# Release builds omit temporary preset-input file diagnostics.
+# Explicit opt-in is available for future host investigations.
+if [ "${AT_PRESET_DIAGNOSTICS:-0}" != "1" ]; then
+    AE_FLAGS+=("-DAT_DISABLE_PRESET_DIAGNOSTICS")
+fi
 
 # Flags for Premiere Pro GPU Filter
 GPU_FLAGS=(

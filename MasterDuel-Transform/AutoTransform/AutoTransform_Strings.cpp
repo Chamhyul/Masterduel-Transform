@@ -21,7 +21,7 @@ TableString g_strs[StrID_NUMTYPES] = {
 #if defined(AE_OS_WIN) || defined(_WIN32)
       "MasterDuel Transform v0.1.3 (Windows)\r개발자: 참혈\r유튜브: https://www.youtube.com/@참혈\rGitHub: https://github.com/Chamhyul/Masterduel-Transform"
 #else
-      "MasterDuel Transform v0.1.3 (macOS)\r개발자: 참혈\r유튜브: https://www.youtube.com/@참혈\rGitHub: https://github.com/Chamhyul/Masterduel-Transform"
+      "MasterDuel Transform v0.1.4 (macOS)\r개발자: 참혈\r유튜브: https://www.youtube.com/@참혈\rGitHub: https://github.com/Chamhyul/Masterduel-Transform"
 #endif
     },
     { StrID_UpdateBanner_Name,
@@ -33,7 +33,7 @@ TableString g_strs[StrID_NUMTYPES] = {
     { StrID_Topic_PresetSettings,
       "Preset Settings" },
     { StrID_OffsetMult_Name,
-      "Modifier Offset Multiplier" },
+      "Mode Offset" },
     { StrID_GridUI_Name,
       "Buttons" },
     { StrID_PresetCode_Name,
