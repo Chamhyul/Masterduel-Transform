@@ -1,0 +1,99 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    environment: windows-build
+    timeout-minutes: 25
+    env:
+      CUDA_PATH: ${{ github.workspace }}\cuda
+    defaults:
+      run:
+        working-directory: MasterDuel-Transform
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install CUDA compiler, headers and libraries
+        run: python AutoTransform/Win/cuda_tools.py
+
+      - name: Restore private Adobe SDK dependencies
+        shell: python
+        env:
+          MD_WIN_SDK_00: ${{ secrets.MD_WIN_SDK_00 }}
+          MD_WIN_SDK_01: ${{ secrets.MD_WIN_SDK_01 }}
+          MD_WIN_SDK_02: ${{ secrets.MD_WIN_SDK_02 }}
+          MD_WIN_SDK_03: ${{ secrets.MD_WIN_SDK_03 }}
+          MD_WIN_SDK_04: ${{ secrets.MD_WIN_SDK_04 }}
+          MD_WIN_SDK_05: ${{ secrets.MD_WIN_SDK_05 }}
+          MD_WIN_SDK_06: ${{ secrets.MD_WIN_SDK_06 }}
+          MD_WIN_SDK_07: ${{ secrets.MD_WIN_SDK_07 }}
+          MD_WIN_SDK_08: ${{ secrets.MD_WIN_SDK_08 }}
+          MD_WIN_SDK_09: ${{ secrets.MD_WIN_SDK_09 }}
+          MD_WIN_SDK_10: ${{ secrets.MD_WIN_SDK_10 }}
+          MD_WIN_SDK_11: ${{ secrets.MD_WIN_SDK_11 }}
+          MD_WIN_SDK_12: ${{ secrets.MD_WIN_SDK_12 }}
+          MD_WIN_SDK_13: ${{ secrets.MD_WIN_SDK_13 }}
+          MD_WIN_SDK_14: ${{ secrets.MD_WIN_SDK_14 }}
+          MD_WIN_SDK_15: ${{ secrets.MD_WIN_SDK_15 }}
+          MD_WIN_SDK_16: ${{ secrets.MD_WIN_SDK_16 }}
+          MD_WIN_SDK_17: ${{ secrets.MD_WIN_SDK_17 }}
+          MD_WIN_SDK_18: ${{ secrets.MD_WIN_SDK_18 }}
+          MD_WIN_SDK_19: ${{ secrets.MD_WIN_SDK_19 }}
+          MD_WIN_SDK_20: ${{ secrets.MD_WIN_SDK_20 }}
+          MD_WIN_SDK_21: ${{ secrets.MD_WIN_SDK_21 }}
+          MD_WIN_SDK_22: ${{ secrets.MD_WIN_SDK_22 }}
+          MD_WIN_SDK_23: ${{ secrets.MD_WIN_SDK_23 }}
+          MD_WIN_SDK_SHA256: ${{ secrets.MD_WIN_SDK_SHA256 }}
+        run: |
+          import os, sys
+          sys.path.insert(0, "AutoTransform/Win")
+          import adobe_sdk
+          adobe_sdk.restore(os.environ, adobe_sdk.ROOT / "local_sdk")
+
+      - name: Build Release x64 and verify entry points
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set "PATH=%CUDA_PATH%\bin;%PATH%"
+          cl /nologo /EHsc /std:c++17 tests\CPURenderTests.cpp /Fe:cpu-tests.exe || exit /b 1
+          cpu-tests.exe || exit /b 1
+          msbuild AutoTransform\Win\AutoTransform.vcxproj /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=%WindowsSDKVersion:\=% || exit /b 1
+          dumpbin /exports AutoTransform\build\Release\AutoTransform.aex > exports.txt || exit /b 1
+          findstr /C:"EffectMain" exports.txt || exit /b 1
+          findstr /C:"xGPUFilterEntry" exports.txt || exit /b 1
+
+      - name: Package and verify installer
+        shell: pwsh
+        run: |
+          $plugin = Get-Item AutoTransform/build/Release/AutoTransform.aex
+          $version = $plugin.VersionInfo.FileVersionRaw.ToString(3)
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp installer_win.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          $installer = Get-Item "releases/win_x64_MD_Transform.v$version.exe"
+          if ($installer.VersionInfo.FileVersionRaw -ne $plugin.VersionInfo.FileVersionRaw) {
+            throw "Installer and plugin versions differ"
+          }
+          "INSTALLER=$($installer.Name)" >> $env:GITHUB_ENV
+          Get-FileHash $installer.FullName | Format-List
+
+      - name: Upload installer only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.INSTALLER }}
+          path: MasterDuel-Transform/releases/${{ env.INSTALLER }}
+          if-no-files-found: error
+          retention-days: 7

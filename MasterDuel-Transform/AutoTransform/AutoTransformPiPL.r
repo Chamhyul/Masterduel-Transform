@@ -41,11 +41,7 @@ resource 'PiPL' (16000) {
 		},
 		/* [8] */
 		AE_Effect_Version {
-		#ifdef AE_OS_MAC
-			42497	/* PF_VERSION(0, 1, 4, PF_Stage_RELEASE, 1) */
-		#else
-			38913	/* PF_VERSION(0, 1, 3, PF_Stage_DEVELOP, 1) */
-		#endif
+			44545	/* PF_VERSION(0, 1, 5, PF_Stage_RELEASE, 1) */
 		},
 		/* [9] */
 		AE_Effect_Info_Flags {

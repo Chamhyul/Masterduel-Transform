@@ -54,17 +54,10 @@ typedef unsigned short PixelType;
 
     #define MAJOR_VERSION   0
     #define MINOR_VERSION   1
-    #ifdef AE_OS_MAC
-    #define BUG_VERSION     4
+    #define BUG_VERSION     5
     #define BUILD_VERSION   1
     #define AT_VERSION_SUFFIX ""
     #define STAGE_VERSION   PF_Stage_RELEASE
-    #else
-    #define BUG_VERSION     3
-    #define BUILD_VERSION   1
-    #define AT_VERSION_SUFFIX ""
-    #define STAGE_VERSION   PF_Stage_DEVELOP
-    #endif
 
 /* ================================================================
  *  Parameter array indices (registration order = UI display order)

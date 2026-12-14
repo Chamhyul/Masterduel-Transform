@@ -177,6 +177,10 @@ AcquireNodeForTime(inSequenceTime)
 
 모든 에이전트는 타이밍 로직 및 파이프라인 수정 시 아래 로그에 작업 내역, 결과, 교훈을 반드시 기록해야 합니다.
 
+### [2026-12-14] 수동 좌표의 분할 모드 이동
+- Fast Code의 X만 변경하면 수동 End도 현재 End Scale, Mode Offset, 클립 너비에 따라 가로로 이동합니다. 기존 모드의 이동량을 빼고 새 모드의 이동량을 더합니다. 한쪽 이동량을 먼저 고정소수점으로 반올림해 좌우 전환 시 오차가 누적되지 않게 합니다. Start, End Y, 배율은 유지합니다.
+- 기존 코드에서 수동 좌표 이동 테스트 실패를 확인했습니다. 수정 후 콜백·CPU 테스트, ASan/UBSan, macOS 범용 빌드와 서명 검증을 통과했습니다. Premiere 실사용은 미검증입니다.
+
 ### [2026-10-02] beta.5 Fast Code 반올림 및 UI 배치 변경
 - 사용자 명시 승인에 따라 X/Y를 반올림한 뒤 X 0~2, Y 0~35 범위를 검사. 유효한 명령 실행 뒤 X는 정수 모드, Y는 0으로 정규화하며, 동일 모드의 대기 입력도 소수 표시를 정리. 범위 밖 입력은 실행하지 않음.
 - 입력란 표시는 `Fast Code (Mode, Preset)`. `Modifier Offset Multiplier`를 `Mode Offset`으로 바꾸고 Transform 그룹 마지막으로 이동. 등록 순서와 enum을 함께 변경했으며 Disk ID 31과 나머지 기존 Disk ID는 보존. Bottom Controls 인덱스 24~30 및 Move Mode 최하단 유지. GPU는 공통 enum을 사용.

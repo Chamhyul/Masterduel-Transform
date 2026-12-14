@@ -6,6 +6,22 @@ Adobe Premiere Pro용 트랜스폼 플러그인입니다.
 
 빌드·테스트 명령은 이 프로젝트 폴더(`MasterDuel-Transform/`)에서 실행합니다. SDK는 작업공간 루트의 `local_sdk/`를 공유하며, 설치 패키지는 `releases/`에 저장합니다. 라이선스는 [작업공간 LICENSE](../LICENSE)를 따릅니다.
 
+## Windows 설치 파일 만들기
+
+1. [GitHub Actions의 Windows installer](https://github.com/Chamhyul/Masterduel-Transform/actions/workflows/windows.yml)에서 **Run workflow**를 선택합니다.
+2. `main` 브랜치로 실행합니다. 푸시나 PR로는 실행되지 않습니다.
+3. 실행이 끝나면 **Artifacts**에서 설치 파일을 내려받습니다. 결과물은 7일간 보관하며 GitHub Releases에 자동으로 게시하지 않습니다.
+
+표준 `windows-2022` 환경에서 CUDA 12.9.1의 컴파일 도구와 라이브러리만 설치합니다. CPU 테스트와 x64 플러그인 빌드 후 진입점과 설치 프로그램 버전을 검사합니다. Windows Premiere Pro의 GPU 렌더링은 별도로 확인해야 합니다.
+
+### Adobe SDK 갱신
+
+최초 등록 또는 SDK 교체 시에만 필요합니다. 저장소 루트의 `local_sdk/`에 `AfterEffectsSDK_26.5_win.zip`과 `Premiere Pro 26.0 C++ SDK Windows.zip`을 둡니다. Python 3.12 이상과 GitHub CLI를 사용합니다.
+
+- `python3 AutoTransform/Win/adobe_sdk.py check`로 필요한 헤더와 빌드 파일의 압축 및 복원을 검증합니다.
+- `windows-build` 환경의 허용 브랜치가 `main`으로 제한되어 있는지 확인한 뒤 `python3 AutoTransform/Win/adobe_sdk.py upload`로 해당 환경의 비밀값을 갱신합니다. 실행 중인 빌드가 없을 때 진행합니다.
+- SDK 원본과 압축 데이터는 커밋하거나 빌드 결과물에 포함하지 않습니다.
+
 ## 개요
 
 영상 편집 시 반복되는 위치 이동 및 크기 조절 작업을 간소화하기 위해 제작되었습니다. 클립의 인포인트(In-point)와 컷편집 지점을 자동으로 감지하여 시작 위치에서 목표 위치로의 움직임을 생성합니다.
@@ -39,7 +55,7 @@ macOS 개발 빌드는 `bash AutoTransform/Mac/build.sh`로 생성하며, `arm64
 
 * **Start Position / Start Scale**: 애니메이션 시작 시점의 위치와 크기를 지정합니다.
 * **End Position / End Scale**: 애니메이션 종료 시점의 최종 도착 위치와 크기를 지정합니다.
-* **Mode Offset**: 좌측·우측 모드에서 프리셋 위치의 가로 이동 배율을 조절합니다. 기본값은 `3.0`, 범위는 `0~10`이며, Transform 그룹의 마지막에 표시됩니다. 기존 `Modifier Offset`의 이름과 배치가 변경된 항목입니다.
+* **Mode Offset**은 좌측·우측 모드를 적용할 때 프리셋과 수동 좌표의 가로 이동량을 조절합니다. 기본값은 `3.0`, 범위는 `0~10`이며, Transform 그룹의 마지막에 표시됩니다. 기존 `Modifier Offset`의 이름과 배치가 변경된 항목입니다.
 
 #### 타이밍 & 이징 (Timing & Easing)
 
@@ -99,7 +115,8 @@ Buttons 영역 상단에서 지속시간 배율을 선택하고, 하단에서 �
 
 * **X — Mode**: `0`은 기본 전체 화면, `1`은 좌측(`<`), `2`는 우측(`>`). 선택값은 유지됩니다.
 * **Y — Preset**: `1~35`번을 입력하면 X 모드로 해당 프리셋을 적용한 뒤 Y가 `0`으로 돌아갑니다. 같은 번호를 연속 입력할 수 있습니다. `0`은 실행 대기입니다.
-* **X만 변경**: 현재 End가 프리셋과 일치하면 해당 프리셋의 원본 좌표에서 새 모드 위치를 계산합니다. 수동 좌표 상태에서는 위치·배율을 유지하고 분할 모드만 변경합니다.
+* **X만 변경**하면 프리셋과 수동 좌표 모두 End Position이 가로로 이동합니다. 프리셋은 원본 좌표를 기준으로 계산합니다. 수동 좌표는 현재 End Scale과 Mode Offset으로 이전 모드와 새 모드의 이동량 차이만 적용합니다. 세로 위치와 배율은 유지됩니다.
+  * 예를 들어 1920×1080에서 End Scale이 100%, Mode Offset이 3.0이면 전체 화면의 X 좌표가 800일 때 좌측은 650, 우측은 950입니다. 모드를 0으로 되돌리면 800으로 복귀합니다.
 * **Move Mode**: Y로 프리셋을 실행할 때만 기존 End를 Start로 복사합니다. X만 변경할 때는 Start가 유지됩니다.
 * **입력값 처리**: 좌표 입력란에는 소수를 입력할 수 있지만, 실행할 때는 가장 가까운 정수로 반올림합니다. 예를 들어 X=`1.99`는 `2`, Y=`23.5`는 `24`로 처리합니다. 정확히 `.5`인 값은 0에서 멀어지는 방향으로 반올림합니다.
 * **입력 범위**: 반올림한 X는 `0/1/2`, Y는 `0~35`여야 합니다. 범위를 벗어나면 실행하지 않고 X를 현재 모드로, Y를 `0`으로 복원합니다. 유효한 입력 처리 후에도 X는 정수 모드로 정리되고 Y는 `0`으로 돌아갑니다.

@@ -558,7 +558,55 @@ int main()
         uiEcho = nullptr;
     }
 
-    // Mode changes preserve custom coordinates; invalid commands change neither end.
+    // Custom End uses the same width-scaled offset as a preset. Repeated mode
+    // changes must return to the exact original fixed-point coordinate.
+    for (int width : {3840, 1920, 960})
+    for (double offset : {0.0, 1.8, 3.0, 10.0})
+    {
+        Fixture f(width);
+        f.values[AT_MOVE_MODE].u.bd.value = 1;
+        f.values[AT_MODIFIER_OFFSET_MULT].u.fs_d.value = offset;
+        auto& end = f.values[AT_END_POSITION];
+        end.u.td.x_value = FLOAT2FIX(122.125);
+        end.u.td.y_value = FLOAT2FIX(987.25);
+        f.Change(AT_END_POSITION);
+        f.values[AT_END_SCALE].u.fs_d.value = 173;
+        f.Change(AT_END_SCALE);
+        const auto origin = end.u.td;
+        const auto start = f.values[AT_START_POSITION].u.td;
+        const PF_Fixed shift = FLOAT2FIX(173.0 * offset * width / 3840.0);
+        for (int mode : {1, 1, 2, 0, 2, 1, 0})
+        {
+            const auto previousX = end.u.td.x_value;
+            end.uu.change_flags = 0;
+            f.Input(mode, 0);
+            f.ExpectEnd(0, static_cast<PresetModifier>(mode));
+            const auto expectedX = origin.x_value + (mode == 1 ? -shift : mode == 2 ? shift : 0);
+            assert(end.u.td.x_value == expectedX);
+            assert(bool(end.uu.change_flags & PF_ChangeFlag_CHANGED_VALUE) == (expectedX != previousX));
+            assert(end.u.td.y_value == origin.y_value);
+            assert(f.values[AT_END_SCALE].u.fs_d.value == 173);
+            assert(f.values[AT_START_POSITION].u.td.x_value == start.x_value);
+            assert(f.values[AT_START_POSITION].u.td.y_value == start.y_value);
+            assert(f.values[AT_START_SCALE].u.fs_d.value == 100);
+            assert(GetMaskMode(f.params, AT_START_MASK_MODE) == PresetModifier::None);
+        }
+    }
+
+    // Large shifts must not wrap the signed 16.16 coordinate to the opposite side.
+    for (int mode : {1, 2})
+    {
+        Fixture f(7680);
+        f.values[AT_MODIFIER_OFFSET_MULT].u.fs_d.value = 10;
+        f.values[AT_END_SCALE].u.fs_d.value = 1000;
+        f.values[AT_END_POSITION].u.td.x_value = FLOAT2FIX(mode == 1 ? -20000.0 : 20000.0);
+        f.Change(AT_END_POSITION);
+        f.Input(mode, 0);
+        const auto limit = mode == 1 ? std::numeric_limits<PF_Fixed>::min() : std::numeric_limits<PF_Fixed>::max();
+        assert(f.values[AT_END_POSITION].u.td.x_value == limit);
+    }
+
+    // A manual edit in right mode is already in screen coordinates.
     {
         Fixture f;
         f.Input(2, 23);
@@ -568,7 +616,8 @@ int main()
         f.Change(AT_END_SCALE);
         f.Input(1, 0);
         f.ExpectEnd(0, PresetModifier::X1);
-        assert(f.values[AT_END_POSITION].u.td.x_value == FLOAT2FIX(1234));
+        const auto leftX = FLOAT2FIX(1234) - 2 * FLOAT2FIX(173.0 * 1.8);
+        assert(f.values[AT_END_POSITION].u.td.x_value == leftX);
         assert(f.values[AT_END_SCALE].u.fs_d.value == 173);
         for (auto bad : {std::pair<double,double>{3,23}, {-1,23}, {2.5,23}, {1,36}, {1,-1}, {1,35.5}})
         {
@@ -576,7 +625,7 @@ int main()
             f.ExpectEnd(0, PresetModifier::X1);
             assert(f.values[AT_PRESET_INPUT].u.td.x_value == FLOAT2FIX(1));
             assert(f.values[AT_PRESET_INPUT].u.td.y_value == 0);
-            assert(f.values[AT_END_POSITION].u.td.x_value == FLOAT2FIX(1234));
+            assert(f.values[AT_END_POSITION].u.td.x_value == leftX);
         }
         // A new preset command replaces the custom transform in the chosen mode.
         f.Input(1, 23);

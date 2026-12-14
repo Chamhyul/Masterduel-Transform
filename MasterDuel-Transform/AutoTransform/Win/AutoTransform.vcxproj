@@ -86,7 +86,7 @@
       <Optimization>MaxSpeed</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
-      <PreprocessorDefinitions>MSWindows;WIN32;NDEBUG;_WINDOWS;_USRDLL;_USE_MATH_DEFINES;PRWIN_ENV;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>MSWindows;WIN32;NDEBUG;AT_DISABLE_PRESET_DIAGNOSTICS;_WINDOWS;_USRDLL;_USE_MATH_DEFINES;PRWIN_ENV;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Util;$(ProjectDir)..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers;$(ProjectDir)..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Headers\SP;$(ProjectDir)..\..\..\local_sdk\Premiere Pro 26.0 C++ SDK\Examples\Projects\GPUVideoFilter\Utils;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Headers\SP;$(ProjectDir)..\..\..\local_sdk\AfterEffectsSDK_26.5_win\Examples\Resources;$(CUDA_PATH)\include;$(CUDA_SDK_BASE_PATH)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <LanguageStandard>stdcpp14</LanguageStandard>
@@ -132,13 +132,13 @@
     <CustomBuild Include="..\AutoTransform.hlsl">
       <FileType>Document</FileType>
       <Message>Compiling AutoTransform.hlsl and generating AutoTransform_CSO.h</Message>
-      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">"C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\dxc.exe" "%(FullPath)" -E main -Fo "$(ProjectDir)..\AutoTransform.cso" -T cs_6_5 -enable-16bit-types
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\dxc.exe" "$(ProjectDir)..\AutoTransform.cso" -dumpbin -extractrootsignature -Fo "$(ProjectDir)..\AutoTransform.rs"
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">"$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\dxc.exe" "%(FullPath)" -E main -Fo "$(ProjectDir)..\AutoTransform.cso" -T cs_6_5 -enable-16bit-types || exit /b 1
+"$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\dxc.exe" "$(ProjectDir)..\AutoTransform.cso" -dumpbin -extractrootsignature -Fo "$(ProjectDir)..\AutoTransform.rs" || exit /b 1
 powershell -ExecutionPolicy Bypass -File "$(ProjectDir)..\generate_cso_header.ps1"
 </Command>
       <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(ProjectDir)..\AutoTransform.cso;$(ProjectDir)..\AutoTransform.rs;$(ProjectDir)..\AutoTransform_CSO.h;%(Outputs)</Outputs>
-      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">"C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\dxc.exe" "%(FullPath)" -E main -Fo "$(ProjectDir)..\AutoTransform.cso" -T cs_6_5 -enable-16bit-types
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\dxc.exe" "$(ProjectDir)..\AutoTransform.cso" -dumpbin -extractrootsignature -Fo "$(ProjectDir)..\AutoTransform.rs"
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">"$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\dxc.exe" "%(FullPath)" -E main -Fo "$(ProjectDir)..\AutoTransform.cso" -T cs_6_5 -enable-16bit-types || exit /b 1
+"$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\dxc.exe" "$(ProjectDir)..\AutoTransform.cso" -dumpbin -extractrootsignature -Fo "$(ProjectDir)..\AutoTransform.rs" || exit /b 1
 powershell -ExecutionPolicy Bypass -File "$(ProjectDir)..\generate_cso_header.ps1"
 </Command>
       <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(ProjectDir)..\AutoTransform.cso;$(ProjectDir)..\AutoTransform.rs;$(ProjectDir)..\AutoTransform_CSO.h;%(Outputs)</Outputs>

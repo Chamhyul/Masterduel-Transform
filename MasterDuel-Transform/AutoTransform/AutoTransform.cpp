@@ -19,6 +19,7 @@
 #include <unordered_set>
 #include <cstdlib>
 #include <ctime>
+#include <limits>
 /* ================================================================
  *  About
  * ================================================================ */
@@ -654,7 +655,7 @@ static void ApplyPresetTransform(PF_InData* in_data, PF_ParamDef* params[],
         suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_START_SCALE, params[AT_START_SCALE]);
     }
     const PresetEntry& preset = presets.presets[presetId - 1];
-    const double sign = mode == PresetModifier::X1 ? -1.0 : mode == PresetModifier::X2 ? 1.0 : 0.0;
+    const double sign = ATPreset::ModeDirection(mode);
     SetMaskMode(in_data, params, AT_END_MASK_MODE, mode);
     params[AT_END_POSITION]->u.td.x_value = FLOAT2FIX((preset.x + sign * preset.scale * offset) * width / PRESET_BASE_W);
     params[AT_END_POSITION]->u.td.y_value = FLOAT2FIX(preset.y * height / PRESET_BASE_H);
@@ -667,6 +668,26 @@ static void ApplyPresetTransform(PF_InData* in_data, PF_ParamDef* params[],
     params[AT_PRESET_CODE]->u.sd.value = ATPreset::EncodeCode({presetId, mode});
     params[AT_PRESET_CODE]->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
     suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_PRESET_CODE, params[AT_PRESET_CODE]);
+}
+
+static void ApplyCustomEndMode(PF_InData* in_data, PF_ParamDef* params[],
+    PresetModifier oldMode, PresetModifier mode, A_long width, double offset)
+{
+    // End X already includes the old mode. Round one side to fixed-point units
+    // before doubling it for a side switch so repeated transitions don't drift.
+    const int steps = ATPreset::ModeDirection(mode) - ATPreset::ModeDirection(oldMode);
+    const double pixels = params[AT_END_SCALE]->u.fs_d.value * offset * width / PRESET_BASE_W;
+    PF_ParamDef* end = params[AT_END_POSITION];
+    const double x = end->u.td.x_value + steps * std::round(pixels * FLOAT2FIX(1.0));
+    const PF_Fixed nextX = static_cast<PF_Fixed>(std::fmax((std::numeric_limits<PF_Fixed>::min)(),
+        std::fmin((std::numeric_limits<PF_Fixed>::max)(), x)));
+
+    SetMaskMode(in_data, params, AT_END_MASK_MODE, mode);
+    if (nextX == end->u.td.x_value) return;
+    end->u.td.x_value = nextX;
+    end->uu.change_flags = PF_ChangeFlag_CHANGED_VALUE;
+    AEGP_SuiteHandler suites(in_data->pica_basicP);
+    suites.ParamUtilsSuite3()->PF_UpdateParamUI(in_data->effect_ref, AT_END_POSITION, end);
 }
 
 static void SyncEndPresetCode(PF_InData* in_data, PF_ParamDef* params[],
@@ -809,14 +830,13 @@ static PF_Err UserChangedParam(
         }
         else
         {
-            // Match in the OLD mode before changing it. A custom transform keeps
-            // its coordinates; a matched preset is recalculated from its base.
+            // Match before changing the mask so presets retain their original base.
             const MatchResult current = MatchTransform(params, presets, true, clipW, clipH, offsetMult);
             if (current.presetId > 0)
                 ApplyPresetTransform(in_data, params, presets, current.presetId, mode,
                     clipW, clipH, offsetMult, false);
             else
-                SetMaskMode(in_data, params, AT_END_MASK_MODE, mode);
+                ApplyCustomEndMode(in_data, params, oldMode, mode, clipW, offsetMult);
         }
         SyncEndPresetCode(in_data, params, clipW, clipH, offsetMult);
         LogPresetInput(in_data, params, rawX, rawY, presetId > 0 ? "applied-preset" : "applied-mode");

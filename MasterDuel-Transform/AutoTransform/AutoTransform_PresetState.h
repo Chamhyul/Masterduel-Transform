@@ -19,6 +19,11 @@ namespace ATPreset
 {
 constexpr int kPresetCount = 35;
 
+inline int ModeDirection(PresetModifier mode)
+{
+    return mode == PresetModifier::X1 ? -1 : mode == PresetModifier::X2 ? 1 : 0;
+}
+
 // Fast Code uses integer commands; round native Point values before range checks.
 inline bool DecodeCommandInteger(double value, int maximum, int& result)
 {
@@ -67,8 +72,7 @@ MatchResult MatchPreset(const Entry* presets, int count,
     MatchResult result = {0, mode};
     if (!presets || width <= 0 || height <= 0) return result;
     if (offset < 0.0) offset = 0.0;
-    const double sign = mode == PresetModifier::X1 ? -1.0 :
-                        mode == PresetModifier::X2 ? 1.0 : 0.0;
+    const double sign = ModeDirection(mode);
     const auto matches = [&](int index) {
         const auto& preset = presets[index];
         const double expectedX = (preset.x + sign * preset.scale * offset) * width / 3840.0;
